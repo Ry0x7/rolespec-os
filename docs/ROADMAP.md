@@ -51,7 +51,7 @@ feedback and portfolio showcasing do not require a hosted service.
 - Encrypted ATS answer memory, server-side review queue and a documented
   extension API.
 - Docker/Node self-hosting and a Windows x64 NSIS installer produced by the
-  tag workflow, with signed in-app updates on stable and beta channels. v2.2.0
+  tag workflow, with signed in-app updates on stable and beta channels. v2.2.1
   is the current release. In-place updates through v2.1.3 are recorded in
   [VERIFICATION.md](VERIFICATION.md); the installer is not Authenticode-signed.
 
