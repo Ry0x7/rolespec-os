@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getIntakeRun: vi.fn(),
   scheduleIntakeRun: vi.fn(),
   logError: vi.fn(),
+  logWarn: vi.fn(),
 }))
 
 vi.mock("@/features/auth/api-auth", () => ({
@@ -34,7 +35,8 @@ vi.mock("@/features/intake/services/schedule", () => ({
 }))
 
 vi.mock("@/shared/lib/logger", () => ({
-  logger: () => ({ error: mocks.logError }),
+  errorCode: () => "TEST_CODE",
+  logger: () => ({ error: mocks.logError, warn: mocks.logWarn }),
 }))
 
 import { POST } from "../route"
@@ -103,6 +105,8 @@ describe("POST /api/intake/upload", () => {
       code: "INVALID_TYPE",
     })
     expect(mocks.createIntakeRun).not.toHaveBeenCalled()
+    // The upload service already logged the precise gate; the route must not add a second line.
+    expect(mocks.logWarn).not.toHaveBeenCalled()
   })
 
   it("creates a RESUME run from the extracted text and schedules it", async () => {
@@ -146,5 +150,14 @@ describe("POST /api/intake/upload", () => {
     expect(res.status).toBe(500)
     expect((await res.json()).error).toBe("Could not start intake. Please try again.")
     expect(mocks.scheduleIntakeRun).not.toHaveBeenCalled()
+    expect(mocks.logError).toHaveBeenCalledWith(
+      "Could not create upload intake",
+      expect.objectContaining({
+        errorCode: "TEST_CODE",
+        stage: "persist",
+        source: "RESUME",
+        fileName: "ada.pdf",
+      })
+    )
   })
 })

@@ -6,10 +6,14 @@ import {
   extractCareerFacts,
   persistCareerImport,
 } from "@/features/career-profile/services/import-linkedin.service"
+import {
+  extractLinkedinFacts,
+  type LinkedinFacts,
+} from "@/features/intake/adapters/linkedin.adapter"
 import { readLinkedinPdfUpload } from "@/features/linkedin/services/linkedin-upload"
 import { CAREER_IMPORT_RATE_LIMIT } from "@/features/settings/constants/data"
 import { AiDailyLimitError, AiKeyRequiredError } from "@/shared/lib/ai-provider"
-import { logger } from "@/shared/lib/logger"
+import { errorCode, logger } from "@/shared/lib/logger"
 import { RATE_LIMIT_BUCKETS, consumeRateLimit } from "@/shared/lib/rate-limit"
 
 const log = logger("career-profile")
@@ -58,28 +62,62 @@ export async function POST(req: Request) {
 
   // ── Extract ──────────────────────────────────────────────────────────────
   let extracted
+  let warnings: string[] = []
+  let mode: "ai" | LinkedinFacts["mode"] = "ai"
   try {
     extracted = await extractCareerFacts(upload.text, userId)
   } catch (err) {
-    log.error("LinkedIn career import extraction failed", { err })
-    // "Add your API key…" is actionable and safe to show; anything else could
-    // carry provider/infra detail, so it stays in the log above.
-    if (err instanceof AiKeyRequiredError) {
+    // Only an unavailable provider or the daily cap degrade to the deterministic
+    // read. Any other AI failure keeps its previous 500 path instead of silently
+    // turning into a partial import.
+    if (!(err instanceof AiKeyRequiredError || err instanceof AiDailyLimitError)) {
+      log.error("LinkedIn career import AI extraction failed", {
+        err,
+        errorCode: errorCode(err),
+        stage: "ai",
+        source: "LINKEDIN",
+        fileName: upload.fileName.slice(0, 255),
+        characters: upload.text.length,
+      })
       return NextResponse.json(
-        { error: err.message, code: "AI_KEY_REQUIRED" },
-        { status: 400 }
+        { error: "Import failed. Please try again.", code: "IMPORT_FAILED" },
+        { status: 500 }
       )
     }
-    if (err instanceof AiDailyLimitError) {
+
+    log.warn("LinkedIn career import AI extraction unavailable; using deterministic extraction", {
+      err,
+      errorCode: errorCode(err),
+      stage: "ai",
+      source: "LINKEDIN",
+      fileName: upload.fileName.slice(0, 255),
+      characters: upload.text.length,
+      reason: "ai-unavailable",
+    })
+    try {
+      const facts = extractLinkedinFacts(
+        upload.text,
+        upload.fileName.slice(0, 255),
+        err.message
+      )
+      extracted = facts.extraction
+      warnings = facts.warnings
+      mode = facts.mode
+    } catch (fallbackErr) {
+      log.error("LinkedIn career import deterministic extraction failed", {
+        err: fallbackErr,
+        aiErr: err,
+        errorCode: errorCode(fallbackErr),
+        stage: "extract",
+        source: "LINKEDIN",
+        fileName: upload.fileName.slice(0, 255),
+        characters: upload.text.length,
+      })
       return NextResponse.json(
-        { error: err.message, code: "AI_DAILY_LIMIT" },
-        { status: 429 }
+        { error: "Import failed. Please try again.", code: "IMPORT_FAILED" },
+        { status: 500 }
       )
     }
-    return NextResponse.json(
-      { error: "Import failed. Please try again.", code: "IMPORT_FAILED" },
-      { status: 500 }
-    )
   }
 
   // ── Persist as candidates ────────────────────────────────────────────────
@@ -87,9 +125,15 @@ export async function POST(req: Request) {
     const counts = await persistCareerImport(userId, extracted)
     // No `revalidatePath` here: no other route handler in this app invalidates
     // the router cache, and the caller refreshes with `router.refresh()`.
-    return NextResponse.json({ data: counts }, { status: 200 })
+    return NextResponse.json({ data: counts, warnings, mode }, { status: 200 })
   } catch (err) {
-    log.error("persisting LinkedIn career import failed", { err })
+    log.error("persisting LinkedIn career import failed", {
+      err,
+      errorCode: errorCode(err),
+      stage: "persist",
+      source: "LINKEDIN",
+      fileName: upload.fileName.slice(0, 255),
+    })
     return NextResponse.json(
       { error: "Import failed. Please try again.", code: "IMPORT_FAILED" },
       { status: 500 }

@@ -22,6 +22,14 @@ interface ImportCounts {
   capabilitiesSkipped: number
 }
 
+/** The route carries the adapter's warnings alongside the counts. */
+interface ImportPayload {
+  data?: ImportCounts
+  warnings?: string[]
+  error?: string
+  code?: string
+}
+
 /**
  * Inline copy for `POST /api/career-profile/import-linkedin`. The upload codes
  * are shared with the LinkedIn routes; only the throttle and failure copy differ.
@@ -61,15 +69,18 @@ export function ImportLinkedinCard() {
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
 
   function selectFile(candidate: File) {
     const invalid = validateLinkedinFile(candidate)
     if (invalid) {
       setFile(null)
       setError(invalid)
+      setWarnings([])
       return
     }
     setError(null)
+    setWarnings([])
     setFile(candidate)
   }
 
@@ -83,6 +94,7 @@ export function ImportLinkedinCard() {
 
     setBusy(true)
     setError(null)
+    setWarnings([])
     try {
       const formData = new FormData()
       formData.append("file", file)
@@ -91,12 +103,11 @@ export function ImportLinkedinCard() {
         method: "POST",
         body: formData,
       })
-      const payload: { data?: ImportCounts; error?: string; code?: string } = await res
-        .json()
-        .catch(() => ({}))
+      const payload: ImportPayload = await res.json().catch(() => ({}))
 
       if (res.ok && payload.data) {
         setFile(null)
+        setWarnings(payload.warnings ?? [])
         toast.success(summarizeImport(payload.data))
         // The new candidate rows are rendered by the server component above.
         router.refresh()
@@ -214,6 +225,7 @@ export function ImportLinkedinCard() {
                   onClick={() => {
                     setFile(null)
                     setError(null)
+                    setWarnings([])
                   }}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -227,6 +239,16 @@ export function ImportLinkedinCard() {
           <p id="career-import-error" role="alert" className="text-sm text-error">
             {error}
           </p>
+        )}
+
+        {warnings.length > 0 && (
+          <div role="status" className="space-y-1">
+            {warnings.map((warning, index) => (
+              <p key={index} className="text-sm text-warning">
+                {warning}
+              </p>
+            ))}
+          </div>
         )}
 
         <div className="flex justify-end">

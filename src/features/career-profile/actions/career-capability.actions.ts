@@ -7,6 +7,7 @@ import {
   createCapabilitiesSchema,
   createCapabilitySchema,
   linkEvidenceCapabilitySchema,
+  restoreCapabilitySchema,
 } from "../schemas/career-profile.schema"
 import {
   CAREER_PROFILE_PATH,
@@ -20,9 +21,24 @@ export async function createCapability(formData: FormData) {
   const owner = await resolveOwnProfileId()
   if ("error" in owner) return { error: owner.error }
 
-  const parsed = createCapabilitySchema.safeParse(Object.fromEntries(formData))
+  const input = Object.fromEntries(formData)
+  // The base schema strips confirmation fields, so an ordinary form keeps its
+  // previous behavior. Only `restore=1` opts into the extra state schema.
+  const parsed = createCapabilitySchema.safeParse(input)
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" }
+  }
+
+  const restore = input.restore === "1" || input.restore === "true"
+  let confirmed: boolean | undefined
+  let confirmedAt: string | undefined
+  if (restore) {
+    const restored = restoreCapabilitySchema.safeParse(input)
+    if (!restored.success) {
+      return { error: restored.error.issues[0]?.message ?? "Invalid input" }
+    }
+    confirmed = restored.data.confirmed
+    confirmedAt = restored.data.confirmedAt
   }
 
   const { name, category, selfAssessment, notes } = parsed.data
@@ -42,6 +58,18 @@ export async function createCapability(formData: FormData) {
         // Self-assessment is optional and is never treated as confirmation.
         selfAssessment: selfAssessment ? selfAssessment : null,
         notes: trimToNull(notes),
+        // Ordinary callers omit `restore` and keep the current unconfirmed
+        // default. A CSV restore may put back the exported confirmation state.
+        ...(restore
+          ? {
+              confirmed: confirmed ?? false,
+              confirmedAt: confirmed
+                ? confirmedAt
+                  ? new Date(confirmedAt)
+                  : new Date()
+                : null,
+            }
+          : {}),
       },
       select: { id: true },
     })

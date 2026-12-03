@@ -304,6 +304,7 @@ export default async function CareerProfilePage({
             outcome: item.outcome,
             startDate: item.startDate,
             endDate: item.endDate,
+            confirmedAt: item.confirmedAt,
             sourceUrl: evidenceSourceUrl(item.metadata),
           }))}
         />
@@ -326,6 +327,7 @@ export default async function CareerProfilePage({
             name: capability.name,
             category: capability.category,
             confirmed: capability.confirmed,
+            confirmedAt: capability.confirmedAt,
             selfAssessment: capability.selfAssessment,
             notes: capability.notes,
             links: capability.evidenceLinks.map((link) => ({
@@ -347,7 +349,27 @@ export default async function CareerProfilePage({
           approvedTitles={profile.targetRoles.map((role) => role.title)}
         />
       </div>
-      <div id="profile-backup"><ProfileDataTransfer evidence={profile.evidence} capabilities={profile.capabilities} /></div>
+      <div id="profile-backup">
+        <ProfileDataTransfer
+          // The export needs the source link the other cards already derive
+          // from `metadata`; a raw Prisma row does not carry `sourceUrl`.
+          evidence={profile.evidence.map((item) => ({
+            id: item.id,
+            kind: item.kind,
+            source: item.source,
+            status: item.status,
+            title: item.title,
+            organization: item.organization,
+            details: item.details,
+            outcome: item.outcome,
+            startDate: item.startDate,
+            endDate: item.endDate,
+            confirmedAt: item.confirmedAt,
+            sourceUrl: evidenceSourceUrl(item.metadata),
+          }))}
+          capabilities={profile.capabilities}
+        />
+      </div>
       </TaskTabs>
     </PageShell>
   )

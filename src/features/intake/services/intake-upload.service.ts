@@ -1,5 +1,8 @@
 import { extractResumeText } from "@/features/resume/services/parse-resume"
+import { errorCode, logger } from "@/shared/lib/logger"
 import { checkZipSanity, sniffUploadKind } from "@/shared/lib/upload-validation"
+
+const log = logger("intake/upload")
 
 const RESUME_MAX_BYTES = 10 * 1024 * 1024
 const LINKEDIN_MAX_BYTES = 5 * 1024 * 1024
@@ -37,6 +40,12 @@ export async function readIntakeUpload(
   // size is checked again below; this is the cheap first line of defence.
   const declaredLength = Number(req.headers.get("content-length") ?? 0)
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes + 1024 * 1024) {
+    log.warn("Resume upload rejected", {
+      stage: "limit",
+      source,
+      bytes: declaredLength,
+      reason: "too-large",
+    })
     return {
       ok: false,
       status: 413,
@@ -49,15 +58,33 @@ export async function readIntakeUpload(
   try {
     formData = await req.formData()
   } catch {
+    log.warn("Resume upload rejected", {
+      stage: "validate",
+      source,
+      reason: "invalid-body",
+    })
     return { ok: false, status: 400, code: "INVALID_BODY", error: "Invalid request body" }
   }
 
   const file = formData.get("file")
   if (!file || !(file instanceof File)) {
+    log.warn("Resume upload rejected", {
+      stage: "validate",
+      source,
+      reason: "no-file",
+    })
     return { ok: false, status: 400, code: "NO_FILE", error: "No file provided" }
   }
 
   if (file.size > maxBytes) {
+    log.warn("Resume upload rejected", {
+      stage: "limit",
+      source,
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "too-large",
+    })
     return {
       ok: false,
       status: 413,
@@ -66,12 +93,28 @@ export async function readIntakeUpload(
     }
   }
   if (file.size === 0) {
+    log.warn("Resume upload rejected", {
+      stage: "validate",
+      source,
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: 0,
+      reason: "empty-file",
+    })
     return { ok: false, status: 400, code: "EMPTY_FILE", error: "File is empty" }
   }
 
   const buffer = new Uint8Array(await file.arrayBuffer())
   const kind = sniffUploadKind(buffer)
   if (!kind) {
+    log.warn("Resume upload rejected", {
+      stage: "validate",
+      source,
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "invalid-type",
+    })
     return {
       ok: false,
       status: 415,
@@ -83,6 +126,14 @@ export async function readIntakeUpload(
     }
   }
   if (source === "LINKEDIN" && kind !== "pdf") {
+    log.warn("Resume upload rejected", {
+      stage: "validate",
+      source,
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "invalid-type",
+    })
     return {
       ok: false,
       status: 415,
@@ -93,6 +144,14 @@ export async function readIntakeUpload(
   if (kind === "zip") {
     const sanity = checkZipSanity(buffer)
     if (!sanity.ok) {
+      log.warn("Resume upload rejected", {
+        stage: "validate",
+        source,
+        mimeType: file.type,
+        fileName: file.name.slice(0, 255),
+        bytes: file.size,
+        reason: "invalid-docx",
+      })
       return {
         ok: false,
         status: 415,
@@ -110,7 +169,17 @@ export async function readIntakeUpload(
   let text: string
   try {
     text = await extractResumeText(buffer, mimeType)
-  } catch {
+  } catch (err) {
+    log.error("Resume extraction failed", {
+      err,
+      errorCode: errorCode(err),
+      stage: "extract",
+      source,
+      mimeType,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      extraction: true,
+    })
     return {
       ok: false,
       status: 400,
@@ -119,7 +188,18 @@ export async function readIntakeUpload(
     }
   }
 
-  if (text.trim().length < MIN_TEXT_LENGTH) {
+  const characters = text.trim().length
+  if (characters < MIN_TEXT_LENGTH) {
+    log.warn("Resume extraction produced no readable text", {
+      stage: "extract",
+      source,
+      mimeType,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      characters,
+      extraction: true,
+      reason: "no-readable-text",
+    })
     return {
       ok: false,
       status: 400,

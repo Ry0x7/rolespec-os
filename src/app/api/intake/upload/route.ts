@@ -11,7 +11,7 @@ import {
   readIntakeUpload,
   type IntakeUploadSource,
 } from "@/features/intake/services/intake-upload.service"
-import { logger } from "@/shared/lib/logger"
+import { errorCode, logger } from "@/shared/lib/logger"
 import { RATE_LIMIT_BUCKETS, consumeRateLimit } from "@/shared/lib/rate-limit"
 
 const log = logger("api/intake/upload")
@@ -37,6 +37,11 @@ export async function POST(req: Request) {
   const url = new URL(req.url)
   const source = uploadSource(url.searchParams.get("source"))
   if (!source) {
+    log.warn("Intake upload rejected", {
+      stage: "validate",
+      source: url.searchParams.get("source"),
+      reason: "invalid-source",
+    })
     return NextResponse.json(
       { error: "Choose RESUME or LINKEDIN as the upload source.", code: "INVALID_SOURCE" },
       { status: 400 }
@@ -46,6 +51,11 @@ export async function POST(req: Request) {
   if (
     !(await consumeRateLimit(RATE_LIMIT_BUCKETS.INTAKE_UPLOAD, userId, INTAKE_UPLOAD_RATE_LIMIT))
   ) {
+    log.warn("Intake upload rejected", {
+      stage: "limit",
+      source,
+      reason: "rate-limited",
+    })
     return NextResponse.json(
       { error: "Too many uploads. Please wait a few minutes.", code: "RATE_LIMITED" },
       { status: 429 }
@@ -54,6 +64,7 @@ export async function POST(req: Request) {
 
   const upload = await readIntakeUpload(req, source)
   if (!upload.ok) {
+    // `readIntakeUpload` already logged the precise gate that rejected it.
     return NextResponse.json({ error: upload.error, code: upload.code }, { status: upload.status })
   }
 
@@ -73,7 +84,13 @@ export async function POST(req: Request) {
     await scheduleIntakeRun(runId)
     return NextResponse.json({ run }, { status: 202 })
   } catch (error) {
-    log.error("Could not create upload intake", { err: error, source })
+    log.error("Could not create upload intake", {
+      err: error,
+      errorCode: errorCode(error),
+      stage: "persist",
+      source,
+      fileName: upload.fileName,
+    })
     return NextResponse.json(
       { error: "Could not start intake. Please try again.", code: "INTAKE_FAILED" },
       { status: 500 }

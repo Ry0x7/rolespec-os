@@ -70,6 +70,20 @@ export function redactText(value: string, max = 500): string {
   return safe.length > max ? `${safe.slice(0, max - 1)}…` : safe
 }
 
+/**
+ * A stable machine code from a thrown error, when it carries one.
+ *
+ * `redactContext` flattens an Error to name and message, so its `code`
+ * (e.g. `ERR_MODULE_NOT_FOUND`, `InvalidPDFException` or Prisma's `P1001`)
+ * would otherwise disappear from the line. String-only because log
+ * aggregators index codes as strings.
+ */
+export function errorCode(error: unknown): string | null {
+  if (!error || typeof error !== "object") return null
+  const code = (error as { code?: unknown }).code
+  return typeof code === "string" || typeof code === "number" ? String(code) : null
+}
+
 function shouldRedact(key: string): boolean {
   const lower = key.toLowerCase()
   return REDACTED_KEY_PATTERNS.some((pattern) => lower.includes(pattern))
