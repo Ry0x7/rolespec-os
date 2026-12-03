@@ -18,7 +18,7 @@ import {
   consumeRateLimit,
 } from "@/shared/lib/rate-limit"
 import type { Section } from "@/features/resume/hooks/use-resume-store"
-import { logger } from "@/shared/lib/logger"
+import { errorCode, logger } from "@/shared/lib/logger"
 import {
   checkZipSanity,
   sanitizeUploadTitle,
@@ -81,6 +81,11 @@ export async function POST(req: Request) {
     PARSE_RATE_LIMIT
   )
   if (!parseAllowed) {
+    log.warn("Resume parse rejected", {
+      stage: "limit",
+      source: "RESUME",
+      reason: "rate-limited",
+    })
     return NextResponse.json(
       {
         error: "Too many resume uploads. Please wait a few minutes and try again.",
@@ -96,6 +101,12 @@ export async function POST(req: Request) {
   // The header is advisory, hence the exact `file.size` check further down.
   const declaredLength = Number(req.headers?.get("content-length") ?? "")
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES + CONTENT_LENGTH_SLACK) {
+    log.warn("Resume parse rejected", {
+      stage: "limit",
+      source: "RESUME",
+      bytes: declaredLength,
+      reason: "too-large",
+    })
     return NextResponse.json({ error: TOO_LARGE_ERROR }, { status: 413 })
   }
 
@@ -103,6 +114,11 @@ export async function POST(req: Request) {
   try {
     formData = await req.formData()
   } catch {
+    log.warn("Resume parse rejected", {
+      stage: "validate",
+      source: "RESUME",
+      reason: "invalid-body",
+    })
     return NextResponse.json(
       { error: "Invalid request body" },
       { status: 400 }
@@ -120,6 +136,11 @@ export async function POST(req: Request) {
     jobDescription: jobDescriptionRaw === null ? undefined : jobDescriptionRaw,
   })
   if (!parsedFields.success) {
+    log.warn("Resume parse rejected", {
+      stage: "validate",
+      source: "RESUME",
+      reason: "invalid-fields",
+    })
     return NextResponse.json({ error: "Invalid form fields" }, { status: 400 })
   }
   const targetRole = parsedFields.data.targetRole ?? null
@@ -129,18 +150,47 @@ export async function POST(req: Request) {
   const optimizeBullets = useAi && formData.get("optimizeBullets") !== "false"
 
   if (!file || !(file instanceof File)) {
+    log.warn("Resume parse rejected", {
+      stage: "validate",
+      source: "RESUME",
+      reason: "no-file",
+    })
     return NextResponse.json({ error: "No file provided" }, { status: 400 })
   }
 
   if (!ALLOWED_TYPES.includes(file.type)) {
+    log.warn("Resume parse rejected", {
+      stage: "validate",
+      source: "RESUME",
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "invalid-type",
+    })
     return NextResponse.json({ error: UNSUPPORTED_TYPE_ERROR }, { status: 400 })
   }
 
   if (file.size > MAX_BYTES) {
+    log.warn("Resume parse rejected", {
+      stage: "limit",
+      source: "RESUME",
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "too-large",
+    })
     return NextResponse.json({ error: TOO_LARGE_ERROR }, { status: 400 })
   }
 
   if (!ALLOWED_EXTENSIONS.test(file.name)) {
+    log.warn("Resume parse rejected", {
+      stage: "validate",
+      source: "RESUME",
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "invalid-type",
+    })
     return NextResponse.json({ error: UNSUPPORTED_TYPE_ERROR }, { status: 400 })
   }
 
@@ -151,6 +201,14 @@ export async function POST(req: Request) {
   const expectedKind = file.type === PDF_TYPE ? "pdf" : "zip"
 
   if (kind !== expectedKind) {
+    log.warn("Resume parse rejected", {
+      stage: "validate",
+      source: "RESUME",
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      reason: "invalid-content",
+    })
     return NextResponse.json(
       { error: "File content does not match its type" },
       { status: 400 }
@@ -162,7 +220,14 @@ export async function POST(req: Request) {
     // implausible amount of uncompressed content before mammoth opens it.
     const zip = checkZipSanity(buffer)
     if (!zip.ok) {
-      log.warn("Rejected DOCX upload", { reason: zip.reason })
+      log.warn("Resume parse rejected", {
+        stage: "validate",
+        source: "RESUME",
+        mimeType: file.type,
+        fileName: file.name.slice(0, 255),
+        bytes: file.size,
+        reason: zip.reason,
+      })
       return NextResponse.json({ error: "Invalid DOCX file" }, { status: 400 })
     }
   }
@@ -173,7 +238,18 @@ export async function POST(req: Request) {
     parsed = await parseResumeFile(buffer, file.type, userId, { useAi, optimizeBullets })
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err)
-    log.error("Resume import failed", { err })
+    const extraction = !useAi || err instanceof ResumeTextRequiredError
+    log.error("Resume import failed", {
+      err,
+      errorCode: errorCode(err),
+      stage: extraction ? "extract" : "parse",
+      source: "RESUME",
+      mimeType: file.type,
+      fileName: file.name.slice(0, 255),
+      bytes: file.size,
+      useAi,
+      ...(extraction ? { extraction: true } : {}),
+    })
     if (err instanceof ResumeTextRequiredError) {
       return NextResponse.json({ error: err.message, code: "NO_READABLE_TEXT" }, { status: 400 })
     }
@@ -436,7 +512,15 @@ export async function POST(req: Request) {
       }
     } catch (err) {
       // ATS analysis failure is non-critical — resume was already created
-      log.error("Auto ATS analysis failed", { err })
+      log.error("Auto ATS analysis failed", {
+        err,
+        errorCode: errorCode(err),
+        stage: "persist",
+        source: "RESUME",
+        mimeType: file.type,
+        fileName: file.name.slice(0, 255),
+        bytes: file.size,
+      })
     }
   }
 

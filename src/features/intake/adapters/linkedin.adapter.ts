@@ -2,15 +2,101 @@ import {
   extractCareerFacts,
   mapImportedEvidence,
   mapImportedSkills,
+  type LinkedinImportExtraction,
 } from "@/features/career-profile/services/import-linkedin.service"
 import { AiDailyLimitError, AiKeyRequiredError } from "@/shared/lib/ai-provider"
 import { importResumeText } from "@/features/resume/services/import-resume-text"
 import { parsedResumeToDrafts } from "../lib/parsed-resume-patches"
 import { IntakeAdapterError } from "../types"
-import type { IntakeAdapter, IntakePatchDraft } from "../types"
+import type {
+  EvidencePatchData,
+  IntakeAdapter,
+  IntakePatchDraft,
+  SkillPatchData,
+} from "../types"
 
 function dateString(value: Date | null): string | null {
   return value ? value.toISOString().slice(0, 10) : null
+}
+
+const NO_STRUCTURED_FACTS =
+  "No structured facts were found. Paste a fuller export, or add the facts manually."
+
+/** The deterministic half of `linkedinIntakeAdapter.run`, shared with the card. */
+function deterministicDrafts(text: string, fileName: string | null) {
+  const fetchedAt = new Date().toISOString()
+  let parsed
+  try {
+    parsed = importResumeText(text)
+  } catch {
+    parsed = null
+  }
+
+  return parsed
+    ? parsedResumeToDrafts(parsed, {
+        source: "LINKEDIN",
+        adapter: "linkedin-export",
+        provenance: {
+          sourceUrl: null,
+          fileName,
+          externalId: null,
+          fetchedAt,
+          detail: "LinkedIn data export supplied by the user",
+        },
+        confidence: 80,
+      })
+    : { drafts: [], warnings: [] }
+}
+
+/** The adapter's warning/mode contract, carried to the career-profile card. */
+export interface LinkedinFacts {
+  extraction: LinkedinImportExtraction
+  warnings: string[]
+  mode: "deterministic" | "deterministic-fallback"
+}
+
+/**
+ * The same deterministic read used when the intake adapter has no AI provider,
+ * exposed for the career-profile import card. No model call, no second parser.
+ *
+ * Without `aiFailure` this matches the adapter's deterministic result. With it,
+ * the result matches the adapter's post-AI fallback: same warning, same mode.
+ */
+export function extractLinkedinFacts(
+  text: string,
+  fileName: string | null = null,
+  aiFailure?: string
+): LinkedinFacts {
+  const { drafts, warnings } = deterministicDrafts(text, fileName)
+  const evidence: LinkedinImportExtraction["evidence"] = []
+  const skills: string[] = []
+
+  for (const draft of drafts) {
+    if (draft.kind === "EVIDENCE") {
+      const data = draft.data as EvidencePatchData
+      evidence.push({
+        kind: data.evidenceKind,
+        title: data.title,
+        organization: data.organization,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        details: data.details,
+        outcome: data.outcome,
+      })
+    } else if (draft.kind === "SKILL") {
+      skills.push((draft.data as SkillPatchData).name)
+    }
+  }
+
+  return {
+    extraction: { evidence, skills },
+    warnings: aiFailure
+      ? [aiFailure]
+      : drafts.length === 0
+        ? [NO_STRUCTURED_FACTS]
+        : warnings,
+    mode: aiFailure ? "deterministic-fallback" : "deterministic",
+  }
 }
 
 /**
@@ -37,27 +123,7 @@ export const linkedinIntakeAdapter: IntakeAdapter = {
     const fetchedAt = new Date().toISOString()
 
     await reportProgress(15, "Reading LinkedIn export")
-    let parsed
-    try {
-      parsed = importResumeText(text)
-    } catch {
-      parsed = null
-    }
-
-    const deterministic = parsed
-      ? parsedResumeToDrafts(parsed, {
-          source: "LINKEDIN",
-          adapter: "linkedin-export",
-          provenance: {
-            sourceUrl: null,
-            fileName,
-            externalId: null,
-            fetchedAt,
-            detail: "LinkedIn data export supplied by the user",
-          },
-          confidence: 80,
-        })
-      : { drafts: [], warnings: [] }
+    const deterministic = deterministicDrafts(text, fileName)
 
     const hasEvidence = deterministic.drafts.some((draft) => draft.kind === "EVIDENCE")
     if (hasEvidence || !useAi) {
@@ -66,9 +132,7 @@ export const linkedinIntakeAdapter: IntakeAdapter = {
         patches: deterministic.drafts,
         warnings:
           deterministic.drafts.length === 0
-            ? [
-                "No structured facts were found. Paste a fuller export, or add the facts manually.",
-              ]
+            ? [NO_STRUCTURED_FACTS]
             : deterministic.warnings,
         meta: { fileName, mode: "deterministic" },
       }

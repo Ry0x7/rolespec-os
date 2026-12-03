@@ -64,6 +64,8 @@ export interface EvidenceRow {
   outcome: string | null
   startDate: Date | null
   endDate: Date | null
+  /** Only set when `status` is CONFIRMED. */
+  confirmedAt?: Date | null
   /** Public page this candidate came from, when the source recorded one. */
   sourceUrl?: string | null
 }
@@ -83,6 +85,8 @@ export interface CapabilityRow {
   name: string
   category: string | null
   confirmed: boolean
+  /** Only set when `confirmed` is true. */
+  confirmedAt?: Date | null
   selfAssessment: CareerCapabilitySelfRating | null
   notes: string | null
   links: CapabilityLinkRow[]

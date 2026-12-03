@@ -187,6 +187,46 @@ describe("evidence provenance", () => {
     expect(data.careerProfileId).toBe(OWN_PROFILE)
   })
 
+  it("restores exported source, status and confirmation time when asked", async () => {
+    await createEvidence(
+      form({
+        kind: "EXPERIENCE",
+        title: "Imported fact",
+        restore: "1",
+        source: "RESUME_IMPORT_CANDIDATE",
+        status: "CANDIDATE",
+        confirmedAt: "",
+      })
+    )
+
+    const data = mocks.careerEvidence.create.mock.calls[0][0].data
+    expect(data.source).toBe("RESUME_IMPORT_CANDIDATE")
+    expect(data.status).toBe("CANDIDATE")
+    expect(data.confirmedAt).toBeNull()
+    // No source link in the backup means no metadata row is invented.
+    expect(data.metadata).toBeUndefined()
+  })
+
+  it("keeps a restored confirmation timestamp instead of resetting it", async () => {
+    await createEvidence(
+      form({
+        kind: "PROJECT",
+        title: "Confirmed fact",
+        restore: "1",
+        source: "USER_ENTERED",
+        status: "CONFIRMED",
+        confirmedAt: "2024-03-04T05:06:07.000Z",
+        sourceUrl: "https://github.com/acme/rocket",
+      })
+    )
+
+    const data = mocks.careerEvidence.create.mock.calls[0][0].data
+    expect(data.source).toBe("USER_ENTERED")
+    expect(data.status).toBe("CONFIRMED")
+    expect(data.confirmedAt.toISOString()).toBe("2024-03-04T05:06:07.000Z")
+    expect(data.metadata).toEqual({ sourceUrl: "https://github.com/acme/rocket" })
+  })
+
   it("never writes a resume-origin row, and stores no resume reference at all", async () => {
     await createEvidence(form({ kind: "PROJECT", title: "Thing", sourceResumeId: "r_1" }))
 
@@ -437,6 +477,31 @@ describe("capabilities", () => {
     expect(data.careerProfileId).toBe(OWN_PROFILE)
   })
 
+  it("restores a confirmed skill and its timestamp from a backup", async () => {
+    await createCapability(
+      form({
+        name: "React",
+        restore: "1",
+        confirmed: "true",
+        confirmedAt: "2024-03-04T05:06:07.000Z",
+      })
+    )
+
+    const data = mocks.careerCapability.create.mock.calls[0][0].data
+    expect(data.confirmed).toBe(true)
+    expect(data.confirmedAt.toISOString()).toBe("2024-03-04T05:06:07.000Z")
+  })
+
+  it("restores an unconfirmed skill without inventing a timestamp", async () => {
+    await createCapability(
+      form({ name: "Rust", restore: "1", confirmed: "false", confirmedAt: "" })
+    )
+
+    const data = mocks.careerCapability.create.mock.calls[0][0].data
+    expect(data.confirmed).toBe(false)
+    expect(data.confirmedAt).toBeNull()
+  })
+
   it("records and clears confirmation explicitly", async () => {
     await setCapabilityConfirmed("cap_1", true)
     expect(mocks.careerCapability.updateMany).toHaveBeenLastCalledWith({
@@ -492,22 +557,29 @@ describe("updateEvidence", () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/career-profile")
   })
 
-  it("never touches provenance or confirmation state", async () => {
+  it("never touches provenance, confirmation state or metadata when a candidate is edited", async () => {
     await updateEvidence(
       form({
         id: "ev_1",
-        kind: "EXPERIENCE",
-        title: "Frontend Engineer",
-        source: "USER_ENTERED",
-        status: "CONFIRMED",
-        confirmedAt: "2024-01-01",
+        kind: "PROJECT",
+        title: "Candidate project",
+        source: "GITHUB_IMPORT_CANDIDATE",
+        status: "CANDIDATE",
+        confirmedAt: "",
+        sourceUrl: "https://github.com/sentinel/rocket",
+        metadata: '{"sourceUrl":"https://github.com/sentinel/rocket"}',
       })
     )
 
     const { data } = mocks.careerEvidence.updateMany.mock.calls[0][0]
+    // `updateMany` only writes the keys it is given, so leaving all of these
+    // out is what makes the edit keep the candidate's source link and state.
     expect(data).not.toHaveProperty("source")
     expect(data).not.toHaveProperty("status")
     expect(data).not.toHaveProperty("confirmedAt")
+    expect(data).not.toHaveProperty("metadata")
+    expect(data).not.toHaveProperty("sourceUrl")
+    expect(data).toMatchObject({ title: "Candidate project" })
   })
 
   it("reports not found for an id the caller does not own", async () => {

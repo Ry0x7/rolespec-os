@@ -3,6 +3,8 @@ import {
   CareerCapabilityDepth,
   CareerCapabilitySelfRating,
   CareerEvidenceKind,
+  CareerEvidenceSource,
+  CareerEvidenceStatus,
   ExperienceLevel,
   SalaryCurrency,
   SalaryPeriod,
@@ -64,6 +66,42 @@ const calendarDate = z
 
 /** An empty date field means "not stated" and must clear rather than fail. */
 const optionalCalendarDate = z.union([z.literal(""), calendarDate]).optional()
+
+/**
+ * The CSV restore flag. Ordinary form callers omit it; only the backup
+ * importer opts into restoring exported provenance/confirmation state.
+ */
+const optionalRestoreFlag = z
+  .preprocess((v) => v === "1" || v === "true", z.boolean())
+  .optional()
+
+/** Empty means the row was never confirmed; an ISO timestamp preserves it. */
+const optionalConfirmedAt = z
+  .union([
+    z.literal(""),
+    z
+      .string()
+      .trim()
+      .refine((v) => !Number.isNaN(Date.parse(v)), "Invalid confirmation date"),
+  ])
+  .optional()
+
+/** CSV booleans arrive as `true`/`false`; ordinary callers omit the field. */
+const optionalConfirmedFlag = z
+  .preprocess((v) => v === true || v === "true", z.boolean())
+  .optional()
+
+/** Empty means the row recorded no public page; an http(s) link preserves it. */
+const optionalSourceUrl = z
+  .union([
+    z.literal(""),
+    z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => isHttpUrl(v), "Invalid source link"),
+  ])
+  .optional()
 
 /**
  * Preference/direction fields only. Durable facts are `CareerEvidence` and
@@ -139,10 +177,9 @@ export const createTargetRoleSchema = z.object({
 })
 
 /**
- * Creation is always a first-party statement by the signed-in user, so `source`
- * is not an input: the action pins it to USER_ENTERED. A
- * RESUME_IMPORT_CANDIDATE row can only be produced by a future import path, and
- * only ever as a CANDIDATE.
+ * Ordinary creation is a first-party statement by the signed-in user: this
+ * schema has no provenance fields at all, and the action pins the row to
+ * USER_ENTERED/CONFIRMED.
  */
 export const createEvidenceSchema = z.object({
   kind: z.nativeEnum(CareerEvidenceKind),
@@ -152,6 +189,18 @@ export const createEvidenceSchema = z.object({
   outcome: z.string().max(2000).optional(),
   startDate: optionalCalendarDate,
   endDate: optionalCalendarDate,
+})
+
+/**
+ * The one explicit restore path. Only the CSV importer opts in, and only it may
+ * carry the exported source, status, confirmation time and source link.
+ */
+export const restoreEvidenceSchema = createEvidenceSchema.extend({
+  restore: optionalRestoreFlag,
+  source: z.nativeEnum(CareerEvidenceSource).optional(),
+  status: z.nativeEnum(CareerEvidenceStatus).optional(),
+  confirmedAt: optionalConfirmedAt,
+  sourceUrl: optionalSourceUrl,
 })
 
 /**
@@ -171,6 +220,13 @@ export const createCapabilitySchema = z.object({
     .optional()
     .or(z.literal("")),
   notes: z.string().max(2000).optional(),
+})
+
+/** Only the CSV importer uses this schema; ordinary creation stays unconfirmed. */
+export const restoreCapabilitySchema = createCapabilitySchema.extend({
+  restore: optionalRestoreFlag,
+  confirmed: optionalConfirmedFlag,
+  confirmedAt: optionalConfirmedAt,
 })
 
 /**

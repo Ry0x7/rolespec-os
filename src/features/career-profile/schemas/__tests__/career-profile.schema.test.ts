@@ -4,6 +4,8 @@ import { describe, it, expect } from "vitest"
 import {
   createCapabilitySchema,
   createEvidenceSchema,
+  restoreCapabilitySchema,
+  restoreEvidenceSchema,
   createTargetRoleSchema,
   linkEvidenceCapabilitySchema,
   updateCareerPreferencesSchema,
@@ -131,6 +133,44 @@ describe("createEvidenceSchema", () => {
     expect(parsed.success && parsed.data).not.toHaveProperty("status")
     expect(parsed.success && parsed.data).not.toHaveProperty("confirmedAt")
     expect(parsed.success && parsed.data).not.toHaveProperty("careerProfileId")
+  })
+
+  it("accepts provenance only through the explicit restore schema", () => {
+    const parsed = restoreEvidenceSchema.safeParse({
+      kind: "PROJECT",
+      title: "Thing",
+      restore: "1",
+      source: "RESUME_IMPORT_CANDIDATE",
+      status: "CANDIDATE",
+      confirmedAt: "",
+      sourceUrl: "https://github.com/acme/rocket",
+    })
+
+    expect(parsed.success && parsed.data).toMatchObject({
+      source: "RESUME_IMPORT_CANDIDATE",
+      status: "CANDIDATE",
+      confirmedAt: "",
+      sourceUrl: "https://github.com/acme/rocket",
+    })
+  })
+
+  it("rejects impossible restored state", () => {
+    expect(
+      restoreEvidenceSchema.safeParse({
+        kind: "PROJECT",
+        title: "Thing",
+        restore: "1",
+        confirmedAt: "not a timestamp",
+      }).success
+    ).toBe(false)
+    expect(
+      restoreEvidenceSchema.safeParse({
+        kind: "PROJECT",
+        title: "Thing",
+        restore: "1",
+        sourceUrl: "javascript:alert(1)",
+      }).success
+    ).toBe(false)
   })
 })
 
@@ -274,6 +314,20 @@ describe("createCapabilitySchema", () => {
     expect(parsed.success).toBe(true)
     expect(parsed.success && parsed.data).not.toHaveProperty("confirmed")
     expect(parsed.success && parsed.data).not.toHaveProperty("strengthScore")
+  })
+
+  it("accepts confirmation only through the explicit restore schema", () => {
+    const parsed = restoreCapabilitySchema.safeParse({
+      name: "React",
+      restore: "1",
+      confirmed: "true",
+      confirmedAt: "2024-03-04T05:06:07.000Z",
+    })
+
+    expect(parsed.success && parsed.data).toMatchObject({
+      confirmed: true,
+      confirmedAt: "2024-03-04T05:06:07.000Z",
+    })
   })
 })
 

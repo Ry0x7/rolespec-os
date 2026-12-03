@@ -108,19 +108,21 @@ const nextConfig: NextConfig = {
   // pdfjs-dist (via pdf-parse) pulls two things in ways tracing cannot see:
   // @napi-rs/canvas behind a try/catch require (missing it throws "DOMMatrix is
   // not defined" on PDF upload) and pdf.worker.mjs behind a runtime dynamic
-  // import ("Setting up fake worker failed"). Only the linux x64 glibc canvas
-  // binary is listed — the other platform packages would just bloat the image,
-  // and globs that match nothing are ignored.
+  // import ("Setting up fake worker failed"). npm installs canvas nested and
+  // optional under each consumer (pdf-parse and pdfjs-dist have different
+  // versions), and the platform binary package is a sibling of canvas, so the
+  // flat paths below miss it in the packaged app. Match every @napi-rs package
+  // in the root and both nested node_modules trees; the trace then picks the
+  // canvas package plus the platform binary installed on the build machine.
   // Keyed "/**/*" so the intent ("every server bundle") is what is written: the
   // consumers are all nested routes — /resumes/[id] for the export action,
   // /api/resume/parse and /api/linkedin/{rating,assist} for canvas/pdf-worker.
-  // Verified against .next/server/**/*.nft.json that all four entries land in
-  // those bundles.
   outputFileTracingIncludes: {
     "/**/*": [
       "node_modules/@fontsource/inter/files/inter-latin-*.woff",
-      "node_modules/@napi-rs/canvas/**",
-      "node_modules/@napi-rs/canvas-linux-x64-gnu/**",
+      "node_modules/@napi-rs/**",
+      "node_modules/pdf-parse/node_modules/@napi-rs/**",
+      "node_modules/pdfjs-dist/node_modules/@napi-rs/**",
       "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
     ],
   },

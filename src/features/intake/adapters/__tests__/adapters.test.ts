@@ -23,7 +23,7 @@ import { AiKeyRequiredError } from "@/shared/lib/ai-provider"
 import { IntakeAdapterError } from "../../types"
 import type { ContactPatchData, EvidencePatchData } from "../../types"
 import { githubIntakeAdapter } from "../github.adapter"
-import { linkedinIntakeAdapter } from "../linkedin.adapter"
+import { extractLinkedinFacts, linkedinIntakeAdapter } from "../linkedin.adapter"
 import { resumeIntakeAdapter } from "../resume.adapter"
 import { webIntakeAdapter } from "../web.adapter"
 
@@ -96,6 +96,36 @@ describe("resume adapter", () => {
 })
 
 describe("LinkedIn adapter", () => {
+  it("exposes the deterministic facts and contract the profile card imports", () => {
+    const facts = extractLinkedinFacts(RESUME_TEXT)
+
+    expect(facts.extraction.evidence).toEqual([
+      expect.objectContaining({
+        kind: "EXPERIENCE",
+        title: "Backend Engineer",
+      }),
+    ])
+    expect(facts.extraction.skills).toEqual(
+      expect.arrayContaining(["TypeScript", "PostgreSQL"])
+    )
+    expect(facts.warnings).toEqual([])
+    expect(facts.mode).toBe("deterministic")
+  })
+
+  it("carries the adapter's fallback warning and mode", () => {
+    const warning = new AiKeyRequiredError().message
+    const facts = extractLinkedinFacts(RESUME_TEXT, "linkedin.pdf", warning)
+
+    expect(facts.extraction.evidence).toEqual([
+      expect.objectContaining({
+        kind: "EXPERIENCE",
+        title: "Backend Engineer",
+      }),
+    ])
+    expect(facts.warnings).toEqual([warning])
+    expect(facts.mode).toBe("deterministic-fallback")
+  })
+
   it("falls back to the deterministic export read when AI has no key", async () => {
     mocks.extractCareerFacts.mockRejectedValue(new AiKeyRequiredError())
     const text = "Ada Lovelace\nada@example.com\nSKILLS\nTypeScript"
