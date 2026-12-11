@@ -120,8 +120,10 @@ interface OnboardingWizardProps {
   applicationGoalPeriod: GoalPeriod
   savedProvider: AiProvider | null
   savedModel: string | null
+  savedBaseUrls?: Partial<Record<AiProvider, string>>
   hasSavedKey: boolean
   last4?: string
+  canInstallClis?: boolean
   diagnostics: Record<AiProvider, ProviderDiagnostic>
   resumeCount: number
 }
@@ -135,9 +137,11 @@ export function OnboardingWizard({
   applicationGoalPeriod: initialGoalPeriod,
   savedProvider,
   savedModel,
+  savedBaseUrls = {},
   hasSavedKey,
   last4,
-  diagnostics,
+  canInstallClis = false,
+  diagnostics: initialDiagnostics,
   resumeCount,
 }: OnboardingWizardProps) {
   const router = useRouter()
@@ -193,26 +197,40 @@ export function OnboardingWizard({
     }
   }, [hydrated, currentRole, targetRole, experienceLevel, goalTarget, goalPeriod, step])
 
-  // AI state (step 2: setup + inline test live together)
+  // AI state (step 2: setup + inline install + live test)
+  const [diagnostics, setDiagnostics] =
+    useState<Record<AiProvider, ProviderDiagnostic>>(initialDiagnostics)
+
+  // Pick a ready provider automatically for first-time users so setup feels effortless.
+  const autoReadyProvider: AiProvider | null =
+    savedProvider ??
+    (["gemini-cli", "opencode-cli", "codex-cli", "claude-code", "antigravity-cli", "ollama", "lmstudio"] as AiProvider[]).find(
+      (candidate) => initialDiagnostics[candidate]?.status === "ready"
+    ) ??
+    null
+  const initialProvider: AiProvider = autoReadyProvider ?? "gemini-cli"
   const initialGroup: AiSetupGroupId =
-    (savedProvider && aiSetupGroupForProvider(savedProvider)) || "chatgpt"
+    aiSetupGroupForProvider(initialProvider) ?? "free"
+
   function defaultModelFor(nextProvider: AiProvider): string {
     const diag = diagnostics[nextProvider]
-    if (diag?.configuredModel && diag.configuredModel !== "qwen2.5vl:7b") {
-      return diag.configuredModel
-    }
     if (diag?.models && diag.models.length > 0) {
+      if (diag.configuredModel && diag.models.includes(diag.configuredModel)) {
+        return diag.configuredModel
+      }
       return diag.models[0] ?? ""
     }
     return diag?.configuredModel ?? ""
   }
 
   const [group, setGroup] = useState<AiSetupGroupId>(initialGroup)
-  const [provider, setProvider] = useState<AiProvider>(savedProvider ?? "codex-cli")
+  const [provider, setProvider] = useState<AiProvider>(initialProvider)
   const [model, setModel] = useState(() => {
     if (savedModel) return savedModel
-    return defaultModelFor(savedProvider ?? "codex-cli")
+    return defaultModelFor(initialProvider)
   })
+  const [baseUrls, setBaseUrls] =
+    useState<Partial<Record<AiProvider, string>>>(savedBaseUrls)
   const [apiKey, setApiKey] = useState("")
   const [aiResult, setAiResult] = useState<AiConnectionTestResult | null>(null)
   const [skippedAi, setSkippedAi] = useState(false)
@@ -296,9 +314,11 @@ export function OnboardingWizard({
   function handleSaveAndTest() {
     startTransition(async () => {
       setSaveError(null)
+      const currentBaseUrl = baseUrls[provider]?.trim()
       const result = await configureAndTestAiProvider({
         provider,
         ...(model.trim() ? { model: model.trim() } : {}),
+        ...(currentBaseUrl ? { baseUrl: currentBaseUrl } : {}),
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       })
       setApiKey("")
@@ -480,10 +500,18 @@ export function OnboardingWizard({
             provider={provider}
             model={model}
             apiKey={apiKey}
+            baseUrl={baseUrls[provider] ?? ""}
+            canInstallClis={canInstallClis}
             onGroupChange={handleGroupChange}
             onProviderChange={handleProviderChange}
             onModelChange={setModel}
             onApiKeyChange={setApiKey}
+            onBaseUrlChange={(value) =>
+              setBaseUrls((prev) => ({ ...prev, [provider]: value }))
+            }
+            onDiagnosticUpdate={(target, nextDiag) =>
+              setDiagnostics((prev) => ({ ...prev, [target]: nextDiag }))
+            }
             onSaveAndTest={handleSaveAndTest}
             onSkip={handleSkipAi}
             pending={isPending}

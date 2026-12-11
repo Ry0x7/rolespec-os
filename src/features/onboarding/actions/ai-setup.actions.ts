@@ -25,6 +25,7 @@ const log = logger("onboarding/ai-setup")
 const configureSchema = z.object({
   provider: z.enum(USER_AI_PROVIDERS),
   model: z.string().trim().max(200).optional(),
+  baseUrl: z.string().trim().max(500).optional(),
   /**
    * The only place plaintext exists. It is handed straight to
    * `saveUserAiSettings`, which encrypts it; it is never logged or returned.
@@ -94,13 +95,15 @@ export async function configureAndTestAiProvider(
     }
   }
 
-  const { provider, model, apiKey } = parsed.data
+  const { provider, model, baseUrl, apiKey } = parsed.data
   const key = apiKey?.trim() ? apiKey.trim() : undefined
+  const normalizedBaseUrl = baseUrl !== undefined ? baseUrl.trim() || null : undefined
 
   try {
     await saveUserAiSettings(session.user.id, {
       provider,
       model: model?.trim() ? model.trim() : null,
+      ...(normalizedBaseUrl !== undefined ? { baseUrl: normalizedBaseUrl } : {}),
       apiKey: key ?? undefined,
     })
   } catch (error) {
@@ -129,11 +132,13 @@ export async function configureAndTestAiProvider(
     storedKeyProviders: status.configured && status.provider ? [status.provider] : [],
     envKeyProviders: status.envConfigured ? [provider] : [],
     model: model?.trim() ? model.trim() : status.model,
+    ...(status.baseUrls ? { baseUrls: status.baseUrls } : {}),
   })
   const test = await testProviderConnection(diagnostic, session.user.id)
 
   revalidatePath("/onboarding")
   revalidatePath("/settings/ai")
+  revalidatePath("/settings")
   return { test, saved: true }
 }
 
@@ -169,6 +174,7 @@ export async function testSavedAiProvider(): Promise<AiConnectionTestResult> {
       storedKeyProviders: status.configured ? [status.provider] : [],
       envKeyProviders: status.envConfigured ? [status.provider] : [],
       model: status.model ?? undefined,
+      ...(status.baseUrls ? { baseUrls: status.baseUrls } : {}),
     })
     return await testProviderConnection(diagnostic, session.user.id)
   } catch (error) {

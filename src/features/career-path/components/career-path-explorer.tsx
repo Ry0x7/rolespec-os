@@ -325,7 +325,7 @@ export function CareerPathExplorer({ result, approvedTitles }: CareerPathExplore
             <div
               role="tablist"
               aria-label="Career path groups"
-              className="flex max-w-full flex-wrap gap-1 border-b border-border pb-1"
+              className="flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar border-b border-border"
             >
               {GROUP_ORDER.map((group, index) => {
                 const selected = group === activeGroup
@@ -344,10 +344,10 @@ export function CareerPathExplorer({ result, approvedTitles }: CareerPathExplore
                     onClick={() => selectGroup(group)}
                     onKeyDown={(event) => onTabKeyDown(event, index)}
                     className={cn(
-                      "inline-flex min-h-11 max-w-full flex-wrap items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      "-mb-px inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       selected
                         ? "border-brand-500 text-foreground"
-                        : "border-transparent text-muted-foreground hover:text-foreground"
+                        : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
                     )}
                   >
                     <span>{CAREER_PATH_GROUP_LABELS[group]}</span>

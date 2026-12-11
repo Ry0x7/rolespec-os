@@ -13,6 +13,7 @@ import {
 } from "@/features/auth/config"
 import { buttonVariants } from "@/shared/ui/button"
 import { cn } from "@/shared/lib/utils"
+import { DesktopTitleBarOverlay } from "@/shared/components/desktop-window-controls"
 
 export const metadata: Metadata = {
   title: "Unlock workspace",
@@ -37,6 +38,7 @@ export default async function UnlockPage({
 
   return (
     <main className="force-dark dark relative flex min-h-dvh items-center justify-center bg-background px-4 py-12 text-foreground">
+      <DesktopTitleBarOverlay />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(168,85,247,0.15),transparent_70%)]" />
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 flex items-center gap-3">

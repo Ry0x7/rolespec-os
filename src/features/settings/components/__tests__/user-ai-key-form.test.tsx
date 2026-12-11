@@ -41,10 +41,14 @@ describe("UserAiKeyForm", () => {
       "anthropic",
       "deepseek",
       "google",
+      "openrouter",
+      "groq",
+      "custom-openai",
       "ollama",
       "lmstudio",
       "claude-code",
       "codex-cli",
+      "gemini-cli",
       "antigravity-cli",
     ])
   })

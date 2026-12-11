@@ -110,55 +110,9 @@ export function TargetRolesCard({ targetRoles, roleFamilies }: TargetRolesCardPr
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <form
-          ref={familyFormRef}
-          action={handleAddFamily}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-        >
-          <div className="space-y-2">
-            <Label htmlFor="role-family-name">New role family</Label>
-            <SuggestInput
-              id="role-family-name"
-              name="name"
-              required
-              maxLength={120}
-              placeholder="e.g. Frontend Engineering"
-              suggestions={familySuggestions}
-            />
-          </div>
-          <Button type="submit" variant="secondary" disabled={busy}>
-            <Plus className="h-4 w-4" />
-            Add family
-          </Button>
-        </form>
-
-        {roleFamilies.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {roleFamilies.map((family) => (
-              <span
-                key={family.id}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-              >
-                {family.name}
-                <button
-                  type="button"
-                  aria-label={`Delete role family ${family.name}`}
-                  disabled={pendingId === family.id}
-                  onClick={() =>
-                    run(family.id, () => deleteRoleFamily(family.id), "Role family deleted")
-                  }
-                  className="text-destructive hover:opacity-80 disabled:opacity-50"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
-        <form ref={roleFormRef} action={handleAddRole} className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="space-y-2 sm:col-span-2">
+        <form ref={roleFormRef} action={handleAddRole} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="target-role-title">New target role</Label>
               <SuggestInput
                 id="target-role-title"
@@ -169,7 +123,7 @@ export function TargetRolesCard({ targetRoles, roleFamilies }: TargetRolesCardPr
                 suggestions={TARGET_ROLE_SUGGESTIONS}
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="target-role-priority">Priority</Label>
               <Input
                 id="target-role-priority"
@@ -180,12 +134,10 @@ export function TargetRolesCard({ targetRoles, roleFamilies }: TargetRolesCardPr
                 defaultValue={0}
               />
             </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-            <div className="space-y-2">
-              <Label htmlFor="target-role-family">Role family (optional)</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="target-role-family">Role family</Label>
               <Select id="target-role-family" name="roleFamilyId" defaultValue="">
-                <option value="">— none —</option>
+                <option value="">None</option>
                 {roleFamilies.map((family) => (
                   <option key={family.id} value={family.id}>
                     {family.name}
@@ -193,12 +145,62 @@ export function TargetRolesCard({ targetRoles, roleFamilies }: TargetRolesCardPr
                 ))}
               </Select>
             </div>
+          </div>
+          <div className="flex justify-end">
             <Button type="submit" disabled={busy}>
               <Plus className="h-4 w-4" />
               Add target role
             </Button>
           </div>
         </form>
+
+        <div className="space-y-3 border-t border-border/60 pt-5">
+          <form
+            ref={familyFormRef}
+            action={handleAddFamily}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="role-family-name">New role family (optional grouping)</Label>
+              <SuggestInput
+                id="role-family-name"
+                name="name"
+                required
+                maxLength={120}
+                placeholder="e.g. Frontend Engineering"
+                suggestions={familySuggestions}
+              />
+            </div>
+            <Button type="submit" variant="secondary" disabled={busy}>
+              <Plus className="h-4 w-4" />
+              Add family
+            </Button>
+          </form>
+
+          {roleFamilies.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {roleFamilies.map((family) => (
+                <span
+                  key={family.id}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-xs text-muted-foreground"
+                >
+                  {family.name}
+                  <button
+                    type="button"
+                    aria-label={`Delete role family ${family.name}`}
+                    disabled={pendingId === family.id}
+                    onClick={() =>
+                      run(family.id, () => deleteRoleFamily(family.id), "Role family deleted")
+                    }
+                    className="rounded p-0.5 text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
 
         {targetRoles.length === 0 ? (
           <EmptyState
@@ -225,12 +227,12 @@ export function TargetRolesCard({ targetRoles, roleFamilies }: TargetRolesCardPr
               {paged.pageItems.map((role) => (
                 <div
                   key={role.id}
-                  className="group flex items-start gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/20"
+                  className="group flex flex-col gap-3 rounded-lg border border-border bg-card p-3.5 transition-colors hover:border-foreground/20 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{role.title}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span>Priority {role.priority}</span>
+                    <p className="truncate text-sm font-medium">{role.title}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span className="tabular-nums">Priority {role.priority}</span>
                       {role.roleFamilyName && (
                         <Badge variant="neutral" size="sm">
                           {role.roleFamilyName}
@@ -241,32 +243,34 @@ export function TargetRolesCard({ targetRoles, roleFamilies }: TargetRolesCardPr
                       </Badge>
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pendingId === role.id}
-                    onClick={() =>
-                      run(
-                        role.id,
-                        () => setTargetRoleActive(role.id, !role.active),
-                        role.active ? "Target role paused" : "Target role activated"
-                      )
-                    }
-                  >
-                    {role.active ? "Pause" : "Activate"}
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-7 w-7 text-destructive"
-                    aria-label={`Delete target role ${role.title}`}
-                    disabled={pendingId === role.id}
-                    onClick={() =>
-                      run(role.id, () => deleteTargetRole(role.id), "Target role deleted")
-                    }
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  <div className="flex shrink-0 items-center justify-end gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pendingId === role.id}
+                      onClick={() =>
+                        run(
+                          role.id,
+                          () => setTargetRoleActive(role.id, !role.active),
+                          role.active ? "Target role paused" : "Target role activated"
+                        )
+                      }
+                    >
+                      {role.active ? "Pause" : "Activate"}
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`Delete target role ${role.title}`}
+                      disabled={pendingId === role.id}
+                      onClick={() =>
+                        run(role.id, () => deleteTargetRole(role.id), "Target role deleted")
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

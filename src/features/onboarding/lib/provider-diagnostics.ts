@@ -64,6 +64,8 @@ export interface ProviderDiagnosticOptions {
   model?: string | null
   /** Map of configured models per provider. */
   configuredModels?: Partial<Record<AiProvider, string | null>>
+  /** Optional custom endpoint base URLs per provider. */
+  baseUrls?: Partial<Record<AiProvider, string>>
 }
 
 interface CommandResult {
@@ -146,13 +148,15 @@ async function getJson(
 }
 
 /** Ollama's OpenAI-compatible base is `/v1`; its native tags API is at the root. */
-export function ollamaRootUrl(): string {
-  const raw = process.env.OLLAMA_BASE_URL?.trim() || "http://localhost:11434/v1"
+export function ollamaRootUrl(override?: string | null): string {
+  const raw =
+    override?.trim() || process.env.OLLAMA_BASE_URL?.trim() || "http://localhost:11434/v1"
   return raw.replace(/\/v1\/?$/, "").replace(/\/+$/, "")
 }
 
-export function lmStudioBaseUrl(): string {
-  const raw = process.env.LMSTUDIO_BASE_URL?.trim() || "http://localhost:1234/v1"
+export function lmStudioBaseUrl(override?: string | null): string {
+  const raw =
+    override?.trim() || process.env.LMSTUDIO_BASE_URL?.trim() || "http://localhost:1234/v1"
   return raw.replace(/\/+$/, "")
 }
 
@@ -315,12 +319,68 @@ async function detectOpenCodeCli(
   }
 }
 
+async function detectGeminiCli(
+  options?: ProviderDiagnosticOptions
+): Promise<ProviderDiagnostic> {
+  const provider: AiProvider = "gemini-cli"
+  const model = configuredModel(provider, options)
+  const version = await runCommand("gemini", ["--version"])
+  if (!version.ok) {
+    return {
+      provider,
+      status: "unavailable",
+      reason: "not-installed",
+      message: "Gemini CLI was not found on this computer.",
+      detail:
+        "Install it with one click below (`@google/gemini-cli`), then sign in with your Google account.",
+      configuredModel: model,
+    }
+  }
+
+  return {
+    provider,
+    status: "ready",
+    reason: "ready",
+    message: "Gemini CLI is installed. Test the connection to confirm your Google sign-in.",
+    configuredModel: model,
+  }
+}
+
+async function detectAntigravityCli(
+  options?: ProviderDiagnosticOptions
+): Promise<ProviderDiagnostic> {
+  const provider: AiProvider = "antigravity-cli"
+  const model = configuredModel(provider, options)
+  const version = await runCommand(
+    process.env.ANTIGRAVITY_CLI_PATH?.trim() || "agy",
+    ["--version"]
+  )
+  if (!version.ok) {
+    return {
+      provider,
+      status: "unavailable",
+      reason: "not-installed",
+      message: "Antigravity CLI (`agy`) was not found on this computer.",
+      detail: "Install Antigravity from antigravity.google and sign in once with Google.",
+      configuredModel: model,
+    }
+  }
+
+  return {
+    provider,
+    status: "ready",
+    reason: "ready",
+    message: "Antigravity CLI is installed. Test the connection to confirm your Google sign-in.",
+    configuredModel: model,
+  }
+}
+
 async function detectOllama(
   options?: ProviderDiagnosticOptions
 ): Promise<ProviderDiagnostic> {
   const provider: AiProvider = "ollama"
   const configured = configuredModel(provider, options)
-  const result = await getJson(`${ollamaRootUrl()}/api/tags`)
+  const result = await getJson(`${ollamaRootUrl(options?.baseUrls?.ollama)}/api/tags`)
 
   if (!result.ok) {
     return {
@@ -372,7 +432,7 @@ async function detectLmStudio(
 ): Promise<ProviderDiagnostic> {
   const provider: AiProvider = "lmstudio"
   const configured = configuredModel(provider, options)
-  const result = await getJson(`${lmStudioBaseUrl()}/models`)
+  const result = await getJson(`${lmStudioBaseUrl(options?.baseUrls?.lmstudio)}/models`)
 
   if (!result.ok) {
     return {
@@ -445,6 +505,29 @@ function detectApiProvider(
   const hasStored = options.storedKeyProviders?.includes(provider) ?? false
   const hasEnv = options.envKeyProviders?.includes(provider) ?? false
 
+  if (provider === "custom-openai") {
+    const baseUrl =
+      options.baseUrls?.["custom-openai"]?.trim() ||
+      process.env.CUSTOM_OPENAI_BASE_URL?.trim()
+    if (baseUrl) {
+      return {
+        provider,
+        status: "ready",
+        reason: "ready",
+        message: `Custom OpenAI-compatible endpoint configured (${baseUrl}).`,
+        configuredModel: model,
+      }
+    }
+    return {
+      provider,
+      status: "needs-setup",
+      reason: "no-key",
+      message: "Add a Base URL for your OpenAI-compatible server.",
+      detail: "Enter any OpenAI-compatible /v1 endpoint (API key is optional for local servers).",
+      configuredModel: model,
+    }
+  }
+
   if (hasStored || hasEnv) {
     return {
       provider,
@@ -479,6 +562,10 @@ export async function diagnoseProvider(
       return detectCodexCli(options)
     case "claude-code":
       return detectClaudeCode(options)
+    case "gemini-cli":
+      return detectGeminiCli(options)
+    case "antigravity-cli":
+      return detectAntigravityCli(options)
     case "opencode-cli":
       return detectOpenCodeCli(options)
     case "ollama":

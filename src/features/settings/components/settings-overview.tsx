@@ -13,12 +13,14 @@ import {
   User,
 } from "lucide-react"
 
-import { Button } from "@/shared/ui/button"
+import { Badge } from "@/shared/ui/badge"
+import { Button, buttonVariants } from "@/shared/ui/button"
 import {
   Card,
   CardDescription,
   CardTitle,
 } from "@/shared/ui/card"
+import { cn } from "@/shared/lib/utils"
 
 interface OverviewItem {
   label: string
@@ -35,8 +37,8 @@ interface OverviewGroup {
 
 const GROUPS: OverviewGroup[] = [
   {
-    label: "Account",
-    description: "The basics about you and how you like to work.",
+    label: "Account & workspace",
+    description: "Your details, job search defaults, and how the app looks.",
     items: [
       {
         label: "Profile",
@@ -45,17 +47,11 @@ const GROUPS: OverviewGroup[] = [
         icon: User,
       },
       {
-        label: "Preferences",
+        label: "Job preferences",
         href: "/settings/preferences",
-        description: "Job alerts, salary currency and default instructions for the agent.",
+        description: "Daily goals, salary currency, desktop updates and AI instructions.",
         icon: SlidersHorizontal,
       },
-    ],
-  },
-  {
-    label: "Look & feel",
-    description: "Make the app easier to read and use.",
-    items: [
       {
         label: "Appearance",
         href: "/settings/appearance",
@@ -66,12 +62,12 @@ const GROUPS: OverviewGroup[] = [
   },
   {
     label: "AI & connections",
-    description: "Choose the brain behind the agent and connect your tools.",
+    description: "Connect free CLIs, subscriptions, API keys, local models, or the browser extension.",
     items: [
       {
         label: "AI model",
         href: "/settings/ai",
-        description: "Connect a provider, a local CLI, or your own subscription.",
+        description: "Install CLIs with one click, connect an API key, or run local models.",
         icon: Sparkles,
       },
       {
@@ -108,26 +104,73 @@ const GROUPS: OverviewGroup[] = [
   },
 ]
 
-export function SettingsOverview() {
+interface SettingsOverviewProps {
+  aiSummary?: {
+    providerLabel: string
+    model: string
+    configured: boolean
+  } | null
+}
+
+export function SettingsOverview({ aiSummary }: SettingsOverviewProps) {
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <h2 className="text-2xl font-bold tracking-tight">Settings</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Set up your account, choose how the app looks, and connect the tools
-            the agent uses. Nothing here is shared with an employer.
+            Manage your workspace, appearance, and AI connections. Everything stays
+            private on your machine.
           </p>
         </div>
         <Button
           type="button"
           variant="outline"
+          size="sm"
+          className="self-start sm:self-auto"
           onClick={() => window.dispatchEvent(new Event("rolespec:start-tour"))}
         >
           <Compass className="h-4 w-4" aria-hidden="true" />
-          Replay the guided tour
+          Replay guided tour
         </Button>
       </div>
+
+      {aiSummary && (
+        <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-400">
+              <Sparkles className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold">AI Connection</p>
+                <Badge
+                  variant={aiSummary.configured ? "success" : "warning"}
+                  size="sm"
+                >
+                  {aiSummary.configured ? "Configured" : "Not set up yet"}
+                </Badge>
+              </div>
+              <p className="truncate text-xs text-muted-foreground">
+                {aiSummary.providerLabel} ·{" "}
+                <span className="font-mono">{aiSummary.model}</span>
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/settings/ai"
+            className={cn(
+              buttonVariants({
+                variant: aiSummary.configured ? "secondary" : "default",
+                size: "sm",
+              }),
+              "shrink-0 self-start sm:self-auto"
+            )}
+          >
+            {aiSummary.configured ? "Manage AI" : "Set up AI"}
+          </Link>
+        </Card>
+      )}
 
       {GROUPS.map((group) => (
         <section key={group.label} className="space-y-3" aria-labelledby={`settings-${group.label}`}>
@@ -147,7 +190,7 @@ export function SettingsOverview() {
               >
                 <Card variant="interactive" className="h-full p-4 sm:p-5">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted text-brand-400">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-brand-400">
                       <item.icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1 space-y-1">

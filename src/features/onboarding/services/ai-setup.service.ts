@@ -21,10 +21,13 @@ export interface AiSetupSnapshot {
   /** The provider saved for this user, if any. */
   savedProvider: AiProvider | null
   model: string | null
+  baseUrls?: Partial<Record<AiProvider, string>>
   /** True when a decryptable key is stored for `savedProvider`. */
   hasSavedKey: boolean
   /** Last 4 characters for status copy; never the key. */
   last4?: string
+  /** True when CLI installation can run locally (desktop / local server). */
+  canInstallClis: boolean
   /** Per-provider detection. Every provider is present. */
   diagnostics: Record<AiProvider, ProviderDiagnostic>
 }
@@ -44,13 +47,16 @@ export async function getAiSetupSnapshot(userId: string): Promise<AiSetupSnapsho
   const diagnostics = await diagnoseProviders(AI_PROVIDERS, {
     storedKeyProviders,
     envKeyProviders: envKeyProviders(),
+    ...(status.baseUrls ? { baseUrls: status.baseUrls } : {}),
   })
 
   return {
     savedProvider: status.provider,
     model: status.model,
+    ...(status.baseUrls ? { baseUrls: status.baseUrls } : {}),
     hasSavedKey: status.configured,
     ...(status.last4 ? { last4: status.last4 } : {}),
+    canInstallClis: !process.env.VERCEL,
     diagnostics,
   }
 }

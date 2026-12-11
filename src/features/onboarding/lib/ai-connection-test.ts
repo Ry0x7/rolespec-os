@@ -76,6 +76,10 @@ export function providerDisplayName(provider: AiProvider): string {
       return "ChatGPT via Codex CLI"
     case "claude-code":
       return "Claude via Claude Code"
+    case "gemini-cli":
+      return "Google Gemini CLI"
+    case "antigravity-cli":
+      return "Google Antigravity CLI"
     case "opencode-cli":
       return "OpenCode (free models)"
     default:
@@ -291,7 +295,9 @@ function isCliProvider(provider: AiProvider): boolean {
   return (
     provider === "claude-code" ||
     provider === "codex-cli" ||
-    provider === "opencode-cli"
+    provider === "gemini-cli" ||
+    provider === "opencode-cli" ||
+    provider === "antigravity-cli"
   )
 }
 

@@ -21,15 +21,25 @@ export interface SettingsTabGroup {
 
 export const settingsTabGroups: SettingsTabGroup[] = [
   {
-    label: "Settings",
+    label: "Account",
     items: [
       { label: "Profile", href: "/settings/profile", icon: User },
       { label: "Job preferences", href: "/settings/preferences", icon: SlidersHorizontal },
       { label: "Appearance", href: "/settings/appearance", icon: Palette },
-      { label: "Browser extension", href: "/settings/api", icon: KeyRound },
+    ],
+  },
+  {
+    label: "AI & tools",
+    items: [
       { label: "AI model", href: "/settings/ai", icon: Sparkles },
       { label: "AI by task", href: "/settings/ai-stages", icon: SlidersHorizontal },
       { label: "AI usage", href: "/settings/usage", icon: Activity },
+      { label: "Browser extension", href: "/settings/api", icon: KeyRound },
+    ],
+  },
+  {
+    label: "Data",
+    items: [
       { label: "Privacy & data", href: "/settings/data", icon: Database },
     ],
   },

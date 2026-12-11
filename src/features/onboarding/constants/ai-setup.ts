@@ -9,7 +9,7 @@
 
 import type { AiProvider } from "@/shared/lib/ai-providers/constants"
 
-export type AiSetupGroupId = "free" | "chatgpt" | "claude" | "local" | "api"
+export type AiSetupGroupId = "free" | "subscriptions" | "api" | "local"
 
 /**
  * How the provider authenticates. Drives which setup fields the UI shows.
@@ -32,6 +32,16 @@ export interface AiSetupProviderGuide {
   steps: string[]
   /** Official command to run, when the official flow is a CLI command. */
   command?: string
+  /** True when RoleSpec can install this CLI directly with one click (npm). */
+  canInstallInApp?: boolean
+  /** Human-readable package label shown on the install button. */
+  installLabel?: string
+  /** True when RoleSpec can launch the CLI's interactive sign-in flow. */
+  canLaunchLogin?: boolean
+  /** True when the user can enter a custom OpenAI-compatible base URL. */
+  supportsBaseUrl?: boolean
+  /** True when API key may be omitted (e.g. local custom OpenAI servers). */
+  apiKeyOptional?: boolean
   /** Official install / sign-in documentation. */
   docsUrl?: string
   /** Official API-key page, for `api-key` providers. */
@@ -53,85 +63,227 @@ export interface AiSetupGroup {
 export const AI_SETUP_GROUPS: readonly AiSetupGroup[] = [
   {
     id: "free",
-    label: "Use free AI",
-    tagline: "No API key or subscription",
+    label: "Free & Zero-Cost CLI",
+    tagline: "Gemini CLI or OpenCode",
     description:
-      "OpenCode includes a free tier of hosted models. RoleSpec runs the OpenCode CLI locally, so there is no API key to create and no per-token bill.",
+      "Start with free hosted tiers right away — install directly from here with one click, sign in with your own account, and pay $0.",
     providers: [
       {
-        provider: "opencode-cli",
-        label: "OpenCode free models",
-        tagline: "Free hosted models through the OpenCode CLI",
+        provider: "gemini-cli",
+        label: "Google Gemini CLI",
+        tagline: "Generous free tier with your Google account",
         credentialKind: "cli-session",
         requirement:
-          "The OpenCode CLI must be installed on this computer. Its free models need no API key.",
+          "Install Google's Gemini CLI with one click below and sign in with your Google account.",
         steps: [
-          "Install OpenCode from opencode.ai (one-time download).",
-          "Run `opencode models` once so the CLI loads its free model list.",
-          "Come back here, choose a free model, and test the connection.",
+          "Click Install Gemini CLI below (one-time setup).",
+          "Click Sign in to connect your Google account.",
+          "Click Save and test connection.",
+        ],
+        command: "gemini",
+        canInstallInApp: true,
+        installLabel: "Gemini CLI",
+        canLaunchLogin: true,
+        docsUrl: "https://github.com/google-gemini/gemini-cli",
+        note: "Google's free Gemini CLI tier includes generous daily requests with a personal Google account. RoleSpec runs it in an empty scratch folder.",
+      },
+      {
+        provider: "opencode-cli",
+        label: "OpenCode (Free models)",
+        tagline: "Zero-cost hosted models, no account needed",
+        credentialKind: "cli-session",
+        requirement:
+          "Install the OpenCode CLI with one click below. Its free models need no API key.",
+        steps: [
+          "Click Install OpenCode CLI below (one-time setup).",
+          "Pick one of the detected free models.",
+          "Click Save and test connection.",
         ],
         command: "opencode models",
+        canInstallInApp: true,
+        installLabel: "OpenCode CLI",
+        canLaunchLogin: true,
         docsUrl: "https://opencode.ai/docs/",
-        note: "Free models are supplied by OpenCode and can change or be rate-limited. RoleSpec runs the CLI as a text generator in an empty scratch folder with shell, write and web tools disabled.",
+        note: "Free models are supplied by OpenCode and can change or be rate-limited. RoleSpec runs the CLI in an empty scratch folder with tools disabled.",
       },
     ],
   },
   {
-    id: "chatgpt",
-    label: "Use ChatGPT",
-    tagline: "ChatGPT Plus or Pro subscription",
+    id: "subscriptions",
+    label: "Use Your Subscription",
+    tagline: "ChatGPT, Claude, or Google Antigravity",
     description:
-      "RoleSpec uses OpenAI's Codex CLI, which signs in with your own ChatGPT account. No API credits or extra payment.",
+      "Connect a ChatGPT, Claude, or Google Antigravity subscription you already have — no extra API billing.",
     providers: [
       {
         provider: "codex-cli",
-        label: "ChatGPT via Codex CLI",
-        tagline: "Uses your existing ChatGPT Plus or Pro plan",
+        label: "ChatGPT (Codex CLI)",
+        tagline: "Uses your ChatGPT Plus or Pro plan",
         credentialKind: "cli-session",
         requirement:
-          "You need a ChatGPT Plus or Pro subscription and OpenAI's free Codex CLI installed and signed in.",
+          "A ChatGPT Plus or Pro subscription and OpenAI's Codex CLI installed and signed in.",
         steps: [
-          "Install the Codex CLI from OpenAI (one-time download).",
-          "Sign in with the same account you use for ChatGPT.",
-          "Come back here and test the connection.",
+          "Click Install Codex CLI below (one-time setup).",
+          "Click Sign in to authenticate with your ChatGPT account.",
+          "Click Save and test connection.",
         ],
         command: "codex login",
+        canInstallInApp: true,
+        installLabel: "Codex CLI",
+        canLaunchLogin: true,
         docsUrl: "https://developers.openai.com/codex/cli/",
-        note: "RoleSpec never reads or copies your ChatGPT login. The Codex CLI keeps its own sign-in on this computer.",
+        note: "RoleSpec never reads or copies your ChatGPT login. Codex CLI keeps its own sign-in on this computer.",
+      },
+      {
+        provider: "claude-code",
+        label: "Claude (Claude Code)",
+        tagline: "Uses your Claude Pro or Team plan",
+        credentialKind: "cli-session",
+        requirement:
+          "A Claude Pro or Team subscription and Anthropic's Claude Code installed and signed in.",
+        steps: [
+          "Click Install Claude Code below (one-time setup).",
+          "Click Sign in to authenticate with your Claude account.",
+          "Click Save and test connection.",
+        ],
+        command: "claude auth login",
+        canInstallInApp: true,
+        installLabel: "Claude Code",
+        canLaunchLogin: true,
+        docsUrl: "https://code.claude.com/docs/en/setup",
+        note: "RoleSpec never reads or copies your Claude login. Claude Code keeps its own credentials on this computer.",
+      },
+      {
+        provider: "antigravity-cli",
+        label: "Google Antigravity CLI",
+        tagline: "Uses your existing Antigravity Google sign-in",
+        credentialKind: "cli-session",
+        requirement:
+          "Install Antigravity once from antigravity.google and sign in with Google.",
+        steps: [
+          "Download and install Antigravity from antigravity.google.",
+          "Run `agy` once to sign in with Google.",
+          "Come back here and click Save and test connection.",
+        ],
+        command: "agy",
+        canInstallInApp: false,
+        canLaunchLogin: true,
+        docsUrl: "https://antigravity.google",
+        note: "RoleSpec uses the Google sign-in already cached by Antigravity on this computer. No API key is stored.",
       },
     ],
   },
   {
-    id: "claude",
-    label: "Use Claude",
-    tagline: "Claude Pro or Team subscription",
+    id: "api",
+    label: "Use an API Key",
+    tagline: "OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Custom",
     description:
-      "RoleSpec uses Anthropic's Claude Code, which signs in with your own Claude subscription through Anthropic's official flow.",
+      "Fast, reliable, and works anywhere. Paste an API key (encrypted locally with AES-256-GCM) or connect any OpenAI-compatible endpoint.",
     providers: [
       {
-        provider: "claude-code",
-        label: "Claude via Claude Code",
-        tagline: "Uses your existing Claude Pro or Team plan",
-        credentialKind: "cli-session",
-        requirement:
-          "You need a Claude Pro or Team subscription and Anthropic's Claude Code installed and signed in.",
+        provider: "openrouter",
+        label: "OpenRouter",
+        tagline: "One key for 200+ models (OpenAI, Claude, Gemini, Llama)",
+        credentialKind: "api-key",
+        requirement: "An OpenRouter API key (free models & pay-as-you-go available).",
         steps: [
-          "Install Claude Code from Anthropic (one-time download).",
-          "Sign in using Anthropic's official sign-in flow.",
-          "Come back here and test the connection.",
+          "Create an API key at openrouter.ai/keys.",
+          "Paste it below and click Save and test.",
         ],
-        command: "claude auth login",
-        docsUrl: "https://code.claude.com/docs/en/setup",
-        note: "RoleSpec never reads or copies your Claude login. Claude Code keeps its own credentials on this computer.",
+        keyUrl: "https://openrouter.ai/keys",
+        keyPlaceholder: "sk-or-v1-...",
+        docsUrl: "https://openrouter.ai/docs",
+      },
+      {
+        provider: "openai",
+        label: "OpenAI API",
+        tagline: "GPT-4o, GPT-4.1 & reasoning models",
+        credentialKind: "api-key",
+        requirement: "An OpenAI API key with billing enabled.",
+        steps: ["Create an API key in the OpenAI dashboard.", "Paste it below and test."],
+        keyUrl: "https://platform.openai.com/api-keys",
+        keyPlaceholder: "sk-...",
+        docsUrl: "https://platform.openai.com/docs",
+      },
+      {
+        provider: "anthropic",
+        label: "Anthropic API",
+        tagline: "Claude Sonnet, Opus & Haiku",
+        credentialKind: "api-key",
+        requirement: "An Anthropic API key with billing enabled.",
+        steps: [
+          "Create an API key in the Anthropic console.",
+          "Paste it below and test.",
+        ],
+        keyUrl: "https://console.anthropic.com/settings/keys",
+        keyPlaceholder: "sk-ant-...",
+        docsUrl: "https://docs.anthropic.com",
+      },
+      {
+        provider: "google",
+        label: "Google Gemini API",
+        tagline: "Gemini 2.5 Flash & Pro (free tier available)",
+        credentialKind: "api-key",
+        requirement: "A Google AI Studio API key. A free tier is available.",
+        steps: [
+          "Create an API key in Google AI Studio.",
+          "Paste it below and test.",
+        ],
+        keyUrl: "https://aistudio.google.com/apikey",
+        keyPlaceholder: "AIza...",
+        docsUrl: "https://ai.google.dev/gemini-api/docs",
+      },
+      {
+        provider: "groq",
+        label: "Groq",
+        tagline: "Ultra-fast Llama & Qwen inference (generous free tier)",
+        credentialKind: "api-key",
+        requirement: "A Groq API key from console.groq.com.",
+        steps: [
+          "Create an API key in the Groq Console.",
+          "Paste it below and test.",
+        ],
+        keyUrl: "https://console.groq.com/keys",
+        keyPlaceholder: "gsk_...",
+        docsUrl: "https://console.groq.com/docs",
+      },
+      {
+        provider: "deepseek",
+        label: "DeepSeek",
+        tagline: "Low-cost DeepSeek Chat & Reasoner",
+        credentialKind: "api-key",
+        requirement: "A DeepSeek API key with credit on the account.",
+        steps: [
+          "Create an API key in the DeepSeek platform.",
+          "Paste it below and test.",
+        ],
+        keyUrl: "https://platform.deepseek.com/api_keys",
+        keyPlaceholder: "sk-...",
+        docsUrl: "https://api-docs.deepseek.com",
+      },
+      {
+        provider: "custom-openai",
+        label: "Custom OpenAI-Compatible",
+        tagline: "Together, Fireworks, Mistral, LiteLLM, vLLM, or any /v1 server",
+        credentialKind: "api-key",
+        requirement:
+          "Any OpenAI-compatible Base URL (for example https://api.together.xyz/v1 or http://localhost:8000/v1).",
+        steps: [
+          "Enter the server's Base URL ending in /v1.",
+          "Enter the model id and optional API key, then test.",
+        ],
+        supportsBaseUrl: true,
+        apiKeyOptional: true,
+        keyPlaceholder: "Optional API key (leave blank for local servers)",
       },
     ],
   },
   {
     id: "local",
-    label: "Use local AI",
-    tagline: "Private and offline",
+    label: "Local & Offline AI",
+    tagline: "Ollama or LM Studio on this computer",
     description:
-      "Run a model on this computer. Nothing is sent to a cloud provider, but the first download can be several gigabytes and quality depends on your hardware.",
+      "Run open models completely offline. Nothing leaves your machine; requires downloading a model first.",
     providers: [
       {
         provider: "ollama",
@@ -142,12 +294,13 @@ export const AI_SETUP_GROUPS: readonly AiSetupGroup[] = [
           "Ollama must be installed, running, and have at least one model downloaded.",
         steps: [
           "Install Ollama and start it.",
-          "Download a model (for example qwen2.5vl:7b) in the Ollama app or with the command below.",
-          "Come back here and test the connection.",
+          "Download a model (for example `ollama pull qwen2.5vl:7b`).",
+          "Come back here and click Save and test.",
         ],
         command: "ollama pull qwen2.5vl:7b",
+        supportsBaseUrl: true,
         docsUrl: "https://ollama.com/download",
-        note: "RoleSpec never downloads a model without asking. Large models can take a long time and a lot of disk space.",
+        note: "RoleSpec connects to http://localhost:11434/v1 by default, or any custom Ollama URL you enter.",
       },
       {
         provider: "lmstudio",
@@ -159,72 +312,11 @@ export const AI_SETUP_GROUPS: readonly AiSetupGroup[] = [
         steps: [
           "Install LM Studio and download a model in the app.",
           "Start the local server from LM Studio's Developer tab.",
-          "Come back here and test the connection.",
+          "Come back here and click Save and test.",
         ],
+        supportsBaseUrl: true,
         docsUrl: "https://lmstudio.ai/",
-        note: "RoleSpec never downloads a model without asking. Large models can take a long time and a lot of disk space.",
-      },
-    ],
-  },
-  {
-    id: "api",
-    label: "Use an API key",
-    tagline: "OpenAI, Anthropic, Google or DeepSeek",
-    description:
-      "Pay the provider directly for what you use. This is the most predictable option for older computers, but it needs an API key and billing set up with that provider.",
-    providers: [
-      {
-        provider: "openai",
-        label: "OpenAI API",
-        tagline: "Pay-per-use OpenAI models",
-        credentialKind: "api-key",
-        requirement: "An OpenAI API key with billing enabled.",
-        steps: ["Create an API key in the OpenAI dashboard.", "Paste it here and test."],
-        keyUrl: "https://platform.openai.com/api-keys",
-        keyPlaceholder: "sk-...",
-        docsUrl: "https://platform.openai.com/docs",
-      },
-      {
-        provider: "anthropic",
-        label: "Anthropic API",
-        tagline: "Pay-per-use Claude models",
-        credentialKind: "api-key",
-        requirement: "An Anthropic API key with billing enabled.",
-        steps: [
-          "Create an API key in the Anthropic console.",
-          "Paste it here and test.",
-        ],
-        keyUrl: "https://console.anthropic.com/settings/keys",
-        keyPlaceholder: "sk-ant-...",
-        docsUrl: "https://docs.anthropic.com",
-      },
-      {
-        provider: "google",
-        label: "Google Gemini",
-        tagline: "Pay-per-use Gemini models",
-        credentialKind: "api-key",
-        requirement: "A Google AI Studio API key. A free tier is available.",
-        steps: [
-          "Create an API key in Google AI Studio.",
-          "Paste it here and test.",
-        ],
-        keyUrl: "https://aistudio.google.com/apikey",
-        keyPlaceholder: "AIza...",
-        docsUrl: "https://ai.google.dev/gemini-api/docs",
-      },
-      {
-        provider: "deepseek",
-        label: "DeepSeek",
-        tagline: "Low-cost API models",
-        credentialKind: "api-key",
-        requirement: "A DeepSeek API key with credit on the account.",
-        steps: [
-          "Create an API key in the DeepSeek platform.",
-          "Paste it here and test.",
-        ],
-        keyUrl: "https://platform.deepseek.com/api_keys",
-        keyPlaceholder: "sk-...",
-        docsUrl: "https://api-docs.deepseek.com",
+        note: "RoleSpec connects to http://localhost:1234/v1 by default, or any custom LM Studio URL you enter.",
       },
     ],
   },

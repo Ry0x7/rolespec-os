@@ -285,12 +285,12 @@ export function CapabilitiesCard({ capabilities, evidenceOptions }: Capabilities
                 {paged.pageItems.map((capability) => (
                   <div
                     key={capability.id}
-                    className="group rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/20"
+                    className="group rounded-lg border border-border bg-card p-3.5 transition-colors hover:border-foreground/20"
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium">{capability.name}</p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <Badge
                             variant={capability.confirmed ? "success" : "neutral"}
                             size="sm"
@@ -313,30 +313,43 @@ export function CapabilitiesCard({ capabilities, evidenceOptions }: Capabilities
                           </span>
                         </div>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={pendingId === capability.id}
-                        onClick={() => toggleConfirmed(capability, !capability.confirmed)}
-                      >
-                        {capability.confirmed ? "Unconfirm" : "Confirm"}
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-destructive"
-                        aria-label={`Delete capability ${capability.name}`}
-                        disabled={pendingId === capability.id}
-                        onClick={() =>
-                          run(
-                            capability.id,
-                            () => deleteCapability(capability.id),
-                            "Capability deleted"
-                          )
-                        }
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        {evidenceOptions.length > 0 && linkingId !== capability.id && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={pendingId === capability.id}
+                            onClick={() => setLinkingId(capability.id)}
+                          >
+                            <Link2 className="h-3.5 w-3.5" />
+                            Link evidence
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={pendingId === capability.id}
+                          onClick={() => toggleConfirmed(capability, !capability.confirmed)}
+                        >
+                          {capability.confirmed ? "Unconfirm" : "Confirm"}
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          aria-label={`Delete capability ${capability.name}`}
+                          disabled={pendingId === capability.id}
+                          onClick={() =>
+                            run(
+                              capability.id,
+                              () => deleteCapability(capability.id),
+                              "Capability deleted"
+                            )
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
 
                     {capability.links.length > 0 && (
@@ -374,7 +387,7 @@ export function CapabilitiesCard({ capabilities, evidenceOptions }: Capabilities
 
                     {evidenceOptions.length === 0 ? (
                       <p className="mt-3 text-xs text-muted-foreground">
-                        Add and confirm evidence above before linking it to this
+                        Add and confirm evidence in Work history before linking it to this
                         capability.
                       </p>
                     ) : linkingId === capability.id ? (
@@ -456,17 +469,7 @@ export function CapabilitiesCard({ capabilities, evidenceOptions }: Capabilities
                           </Button>
                         </div>
                       </form>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="mt-2"
-                        onClick={() => setLinkingId(capability.id)}
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                        Link evidence
-                      </Button>
-                    )}
+                    ) : null}
                   </div>
                 ))}
               </div>

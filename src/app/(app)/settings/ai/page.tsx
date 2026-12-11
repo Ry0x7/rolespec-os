@@ -2,10 +2,9 @@ import { redirect } from "next/navigation"
 import { auth } from "@/features/auth/config"
 import { getEffectiveAiConfigForUser } from "@/shared/lib/ai-provider"
 import { AI_PROVIDER_META } from "@/shared/lib/ai-providers/constants"
-import { listOpenCodeModels } from "@/shared/lib/ai-providers/opencode-models"
-import { UserAiKeyForm } from "@/features/settings/components/user-ai-key-form"
+import { getAiSetupSnapshot } from "@/features/onboarding/services/ai-setup.service"
+import { SettingsAiStudio } from "@/features/settings/components/settings-ai-studio"
 import { WebResearchCard } from "@/features/settings/components/web-research-card"
-import { getUserAiKeyStatus } from "@/features/settings/services/user-ai-settings.service"
 import { Badge } from "@/shared/ui/badge"
 import {
   Card,
@@ -21,94 +20,55 @@ export default async function SettingsAiPage() {
   const session = await auth()
   if (!session?.user?.id) redirect("/unlock")
 
-  // Per-user resolution, not the deployment singleton: after onboarding this is
-  // what every AI call will actually use, and a header naming a different
-  // provider than the form beside it is worse than no header at all.
-  const [keyStatus, effective, openCodeModels] = await Promise.all([
-    getUserAiKeyStatus(session.user.id),
+  const [snapshot, effective] = await Promise.all([
+    getAiSetupSnapshot(session.user.id),
     getEffectiveAiConfigForUser(session.user.id),
-    // Drives both the provider's visibility and its model picker: only the free
-    // models this CLI actually reports are offered.
-    listOpenCodeModels(),
   ])
 
   const meta = AI_PROVIDER_META[effective.provider]
+  const activeDiag = snapshot.diagnostics[effective.provider]
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 space-y-1">
               <CardTitle>AI Provider &amp; Model</CardTitle>
               <CardDescription>
-                Choose which model powers ATS scoring, resume tailoring, cover letters, and outreach emails.
+                Pick a free CLI, your existing subscription, an API key, or a local
+                model. Install CLIs, sign in, and test your connection right here.
               </CardDescription>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="brand" size="sm">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-1.5">
+              <Badge
+                variant={activeDiag?.status === "ready" ? "success" : "brand"}
+                size="sm"
+              >
                 Active: {meta?.label ?? effective.provider}
               </Badge>
-              <span className="font-mono text-xs text-muted-foreground">
+              <span className="max-w-[16rem] truncate font-mono text-xs text-muted-foreground">
                 {effective.model}
               </span>
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          <UserAiKeyForm
-            status={{
-              provider: keyStatus.provider,
-              model: keyStatus.model,
-              configured: keyStatus.configured,
-              envConfigured: keyStatus.envConfigured,
-              ...(keyStatus.last4 ? { last4: keyStatus.last4 } : {}),
-            }}
-            openCodeModels={openCodeModels.map((model) => ({
-              value: model.id,
-              label: model.name,
-            }))}
+          <SettingsAiStudio
+            savedProvider={snapshot.savedProvider}
+            savedModel={snapshot.model}
+            savedBaseUrls={snapshot.baseUrls}
+            hasSavedKey={snapshot.hasSavedKey}
+            {...(snapshot.last4 ? { last4: snapshot.last4 } : {})}
             fallbackProvider={effective.provider}
             fallbackModel={effective.model}
+            canInstallClis={snapshot.canInstallClis}
+            diagnostics={snapshot.diagnostics}
           />
         </CardContent>
       </Card>
 
       <WebResearchCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Zero-Cost &amp; Local AI Options</CardTitle>
-          <CardDescription>
-            RoleSpec supports free local execution or existing subscriptions:
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <ul className="list-disc pl-5 space-y-1.5">
-            <li>
-              <strong className="text-foreground">OpenCode free models:</strong> Install the{" "}
-              <code className="font-mono text-xs">opencode</code> CLI and run{" "}
-              <code className="font-mono text-xs">opencode models</code> once. Only the free
-              models it reports appear in the selector above.
-            </li>
-            <li>
-              <strong className="text-foreground">Claude Code:</strong> Authenticate via <code className="font-mono text-xs">claude setup-token</code> on the host to use your Anthropic plan.
-            </li>
-            <li>
-              <strong className="text-foreground">ChatGPT via Codex CLI:</strong> Run <code className="font-mono text-xs">npm i -g @openai/codex &amp;&amp; codex login</code> on the host to use your ChatGPT Plus/Pro quota at $0 extra cost.
-            </li>
-            <li>
-              <strong className="text-foreground">Google Antigravity:</strong> Install the{" "}
-              <code className="font-mono text-xs">agy</code> CLI, run it once to sign
-              in with Google, then choose Google Antigravity above. No API key is
-              needed.
-            </li>
-            <li>
-              <strong className="text-foreground">Ollama / LM Studio:</strong> Run open models locally (e.g. Qwen 2.5, Llama 3) with full offline privacy.
-            </li>
-          </ul>
-        </CardContent>
-      </Card>
     </div>
   )
 }

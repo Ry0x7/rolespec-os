@@ -155,35 +155,53 @@ export default async function CareerProfilePage({
     )
   }
 
+  const completeByKey = new Map(
+    sectionItems.map((item) => [item.key, item.complete] as const)
+  )
+  const completionPct =
+    sectionSummary.total > 0
+      ? Math.round((sectionSummary.complete / sectionSummary.total) * 100)
+      : 0
+
   return (
     <PageShell>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Career Profile</h1>
-          <p className="text-sm text-muted-foreground">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-2xl font-bold tracking-tight">Career Profile</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
             Your private, canonical record of what you have done, what you can do, and
             where you want to go.
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {sectionSummary.complete} of {sectionSummary.total} sections complete
-          </p>
+          <div className="flex items-center gap-3 pt-1">
+            <div className="h-1.5 w-36 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-brand-500 transition-[width] duration-300"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium tabular-nums text-muted-foreground">
+              {sectionSummary.complete} of {sectionSummary.total} sections complete
+            </span>
+          </div>
         </div>
-        <Link
-          href="/career-profile?setup=1"
-          className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
-        >
-          Guided setup
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/career-profile?setup=1"
+            className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
+          >
+            Guided setup
+          </Link>
+        </div>
       </div>
 
       <ProfileQuickActions keyboardOnly />
       <TaskTabs label="Career profile tasks" defaultId="intake" items={[
         { id: "intake", label: "Add & review" },
-        { id: "contact", label: "Contact" },
-        { id: "target-roles", label: "Jobs I want" },
-        { id: "preferences", label: "Work preferences" },
-        { id: "evidence", label: "Work history" },
-        { id: "capabilities", label: "Skills" },
+        { id: "contact", label: "Contact", complete: completeByKey.get("contact") ?? null },
+        { id: "target-roles", label: "Jobs I want", complete: completeByKey.get("target-roles") ?? null },
+        { id: "preferences", label: "Work preferences", complete: completeByKey.get("preferences") ?? null },
+        { id: "evidence", label: "Work history", complete: completeByKey.get("evidence") ?? null },
+        { id: "capabilities", label: "Skills", complete: completeByKey.get("capabilities") ?? null },
         { id: "career-paths", label: "Career paths" },
         { id: "profile-backup", label: "Backup" },
       ]}>
@@ -191,15 +209,20 @@ export default async function CareerProfilePage({
       {/*
         Start with import: one resume, chat or public profile fills the same
         review queue and can update every section below. The individual forms
-        stay available for people who prefer to type each fact themselves.
+        stay available as a pill sub-selector without stacking duplicate tab bars.
       */}
       <div id="intake" data-tour="career-intake" className="scroll-mt-28">
-        <TaskTabs label="Profile import method" defaultId="unified-intake" items={[
-          { id: "unified-intake", label: "Add everything in one place" },
-          { id: "resume-import", label: "Upload a resume" },
-          { id: "linkedin-import", label: "LinkedIn file" },
-          { id: "web-import", label: "GitHub or website" },
-        ]}>
+        <TaskTabs
+          variant="pills"
+          label="Profile import method"
+          defaultId="unified-intake"
+          items={[
+            { id: "unified-intake", label: "Unified intake" },
+            { id: "resume-import", label: "Resume file" },
+            { id: "linkedin-import", label: "LinkedIn PDF" },
+            { id: "web-import", label: "GitHub / Website" },
+          ]}
+        >
           <div id="unified-intake">
             <IntakePanel
               initialRuns={intakeRuns}

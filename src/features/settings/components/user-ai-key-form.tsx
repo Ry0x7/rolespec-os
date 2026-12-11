@@ -35,6 +35,9 @@ const KEY_PLACEHOLDER: Partial<Record<UserAiProvider, string>> = {
   anthropic: "sk-ant-...",
   deepseek: "sk-...",
   google: "AIza...",
+  openrouter: "sk-or-v1-...",
+  groq: "gsk_...",
+  "custom-openai": "Optional API key...",
 }
 
 export function UserAiKeyForm({
@@ -256,6 +259,31 @@ export function UserAiKeyForm({
           <p className="font-medium text-foreground">Local LM Studio</p>
           <p>
             Connects to your LM Studio local server (default <code className="font-mono">http://localhost:1234/v1</code>). Ensure the local inference server is started in LM Studio.
+          </p>
+        </div>
+      )}
+
+      {provider === "gemini-cli" && (
+        <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
+          <p className="font-medium text-foreground">Google Gemini (CLI)</p>
+          <p>
+            Runs Google&apos;s Gemini CLI locally (<code className="font-mono">npm i -g @google/gemini-cli</code>) using your Google account free tier.
+          </p>
+        </div>
+      )}
+
+      {meta.supportsBaseUrl && (
+        <div className="space-y-2">
+          <Label htmlFor="user-ai-base-url">Base URL</Label>
+          <Input
+            id="user-ai-base-url"
+            name="baseUrl"
+            type="url"
+            placeholder={meta.defaultBaseUrl ?? "https://api.example.com/v1"}
+            disabled={isPending}
+          />
+          <p className="text-xs text-muted-foreground">
+            OpenAI-compatible endpoint URL{meta.defaultBaseUrl ? ` (default: ${meta.defaultBaseUrl})` : ""}.
           </p>
         </div>
       )}
