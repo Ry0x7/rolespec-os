@@ -45,8 +45,8 @@ function EvidenceProvenance({ item }: { item: EvidenceRow }) {
   const imported = item.source !== "USER_ENTERED"
   const resource = useApiResource<{ runs: IntakeRunDTO[] }>(open && imported ? "/api/intake?limit=50" : null)
   const match = resource.data?.runs.flatMap((run) => run.patches.map((patch) => ({ runId: run.id, patch }))).find(({ patch }) => patch.appliedTargetType === "career_evidence" && patch.appliedTargetId === item.id)
-  return <details className="mt-2 text-xs text-muted-foreground" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer py-2 text-brand-400">View source provenance</summary>
+  return <details className="mt-1.5 text-xs text-muted-foreground" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer py-1 text-brand-400 hover:underline">View source provenance</summary>
     <div className="space-y-2 break-words py-2">
       <p>{EVIDENCE_SOURCE_LABELS[item.source]}</p>
       {!imported ? <p>Entered by you. Confirmation is your assertion, not employer verification.</p> : <>
@@ -190,7 +190,8 @@ export function EvidenceCard({ evidence }: { evidence: EvidenceRow[] }) {
       <CardHeader>
         <CardTitle>Evidence</CardTitle>
         <CardDescription>
-          Durable facts about what you have actually done. Nothing here is ever
+          Durable facts about what you have actually done. Confirmation is your
+          own assertion (not employer verification), and nothing here is ever
           taken from a job description.
         </CardDescription>
       </CardHeader>
@@ -422,16 +423,16 @@ export function EvidenceCard({ evidence }: { evidence: EvidenceRow[] }) {
                       ) : (
                       <div
                         key={item.id}
-                        className="group flex items-start gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/20"
+                        className="group flex flex-col gap-3 rounded-lg border border-border bg-card p-3.5 transition-colors hover:border-foreground/20 sm:flex-row sm:items-start sm:justify-between"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium">
+                          <p className="text-sm font-medium leading-snug">
                             {item.title}
                             {item.organization && (
-                              <span className="text-muted-foreground"> — {item.organization}</span>
+                              <span className="font-normal text-muted-foreground"> — {item.organization}</span>
                             )}
                           </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <Badge
                               variant={item.status === "CONFIRMED" ? "success" : "warning"}
                               size="sm"
@@ -442,7 +443,7 @@ export function EvidenceCard({ evidence }: { evidence: EvidenceRow[] }) {
                               {EVIDENCE_SOURCE_LABELS[item.source]}
                             </Badge>
                             {item.startDate && (
-                              <span>
+                              <span className="tabular-nums">
                                 {formatDate(item.startDate)}
                                 {" – "}
                                 {item.endDate ? formatDate(item.endDate) : "present"}
@@ -460,8 +461,11 @@ export function EvidenceCard({ evidence }: { evidence: EvidenceRow[] }) {
                               </a>
                             )}
                           </div>
-                          <p className="mt-1 text-xs text-muted-foreground">{item.status === "CONFIRMED" ? "Confirmed by you; not employer-verified." : item.status === "CANDIDATE" ? "Candidate fact. Confirm only after checking its source." : "Archived evidence."}</p>
-                          <EvidenceProvenance item={item} />
+                          {item.status === "CANDIDATE" && (
+                            <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                              Candidate fact — confirm only after checking its source.
+                            </p>
+                          )}
                           {item.details && (
                             <>
                               <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">
@@ -475,60 +479,63 @@ export function EvidenceCard({ evidence }: { evidence: EvidenceRow[] }) {
                             </>
                           )}
                           {item.outcome && (
-                            <p className="mt-1 text-sm text-foreground">
+                            <p className="mt-1.5 text-sm text-foreground">
                               <span className="text-muted-foreground">Outcome: </span>
                               {item.outcome}
                             </p>
                           )}
+                          <EvidenceProvenance item={item} />
                         </div>
-                        {item.status === "CANDIDATE" && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={pendingId === item.id}
-                            onClick={() =>
-                              run(item.id, () => confirmEvidence(item.id), "Evidence confirmed")
-                            }
-                          >
-                            <BadgeCheck className="h-3.5 w-3.5" />
-                            Confirm
-                          </Button>
-                        )}
-                        {item.details && (
+                        <div className="flex shrink-0 items-center justify-end gap-1">
+                          {item.status === "CANDIDATE" && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={pendingId === item.id}
+                              onClick={() =>
+                                run(item.id, () => confirmEvidence(item.id), "Evidence confirmed")
+                              }
+                            >
+                              <BadgeCheck className="h-3.5 w-3.5" />
+                              Confirm
+                            </Button>
+                          )}
+                          {item.details && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              aria-label={`Enhance details for ${item.title}`}
+                              title="Sharpen this wording. Nothing new is added."
+                              disabled={pendingId === item.id}
+                              onClick={() => handleEnhance(item.id)}
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="h-7 w-7"
-                            aria-label={`Enhance details for ${item.title}`}
-                            title="Sharpen this wording. Nothing new is added."
+                            className="h-8 w-8"
+                            aria-label={`Edit evidence ${item.title}`}
                             disabled={pendingId === item.id}
-                            onClick={() => handleEnhance(item.id)}
+                            onClick={() => setEditingId(item.id)}
                           >
-                            <Sparkles className="h-3.5 w-3.5" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </Button>
-                        )}
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7"
-                          aria-label={`Edit evidence ${item.title}`}
-                          disabled={pendingId === item.id}
-                          onClick={() => setEditingId(item.id)}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 text-destructive"
-                          aria-label={`Delete evidence ${item.title}`}
-                          disabled={pendingId === item.id}
-                          onClick={() =>
-                            run(item.id, () => deleteEvidence(item.id), "Evidence deleted")
-                          }
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            aria-label={`Delete evidence ${item.title}`}
+                            disabled={pendingId === item.id}
+                            onClick={() =>
+                              run(item.id, () => deleteEvidence(item.id), "Evidence deleted")
+                            }
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
                       )
                     )}

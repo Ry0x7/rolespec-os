@@ -192,6 +192,8 @@ export const preferencesSchema = z.object({
   preferredCurrency: z.enum(PREFERRED_CURRENCIES),
   atsWatchlist: atsWatchlistSchema.default(defaultAtsWatchlist),
   opportunityValue: opportunitySettingsSchema.default(DEFAULT_OPPORTUNITY_SETTINGS),
+  /** Optional per-provider custom endpoint URLs (non-secret; e.g. Custom OpenAI, Ollama, LM Studio). */
+  aiBaseUrls: z.record(z.string(), z.string()).optional(),
 })
 
 export type UserPreferences = z.infer<typeof preferencesSchema>

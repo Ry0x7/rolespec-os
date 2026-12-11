@@ -32,6 +32,15 @@ export const MODEL_PRICES: ModelPrice[] = [
   { provider: "google", modelPrefix: "gemini-2.5-flash-lite", inputUsdPerMTok: 0.1, outputUsdPerMTok: 0.4, cachedInputUsdPerMTok: 0.025 },
   { provider: "google", modelPrefix: "gemini-2.5-flash", inputUsdPerMTok: 0.3, outputUsdPerMTok: 2.5, cachedInputUsdPerMTok: 0.075 },
   { provider: "google", modelPrefix: "gemini-2.5-pro", inputUsdPerMTok: 1.25, outputUsdPerMTok: 10, cachedInputUsdPerMTok: 0.31 },
+  // Groq
+  { provider: "groq", modelPrefix: "llama-3.1-8b-instant", inputUsdPerMTok: 0.05, outputUsdPerMTok: 0.08 },
+  { provider: "groq", modelPrefix: "llama-3.3-70b-versatile", inputUsdPerMTok: 0.59, outputUsdPerMTok: 0.79 },
+  { provider: "groq", modelPrefix: "qwen/qwen3-32b", inputUsdPerMTok: 0.29, outputUsdPerMTok: 0.59 },
+  // OpenRouter (popular models)
+  { provider: "openrouter", modelPrefix: "openai/gpt-4o-mini", inputUsdPerMTok: 0.15, outputUsdPerMTok: 0.6 },
+  { provider: "openrouter", modelPrefix: "anthropic/claude-sonnet", inputUsdPerMTok: 3, outputUsdPerMTok: 15 },
+  { provider: "openrouter", modelPrefix: "google/gemini-2.5-flash", inputUsdPerMTok: 0.3, outputUsdPerMTok: 2.5 },
+  { provider: "openrouter", modelPrefix: "deepseek/deepseek-chat", inputUsdPerMTok: 0.27, outputUsdPerMTok: 1.1 },
 ]
 
 const PER_MILLION = 1_000_000

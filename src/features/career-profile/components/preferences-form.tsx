@@ -147,7 +147,7 @@ export function PreferencesForm({ values }: { values: CareerPreferencesValues })
         <CardTitle>Direction &amp; preferences</CardTitle>
         <CardDescription>
           Where you want to go and what you will accept. Facts about what you have
-          done belong in Evidence below.
+          done belong in Work history.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -200,38 +200,43 @@ export function PreferencesForm({ values }: { values: CareerPreferencesValues })
             <p className="text-xs text-muted-foreground">Pick as many as apply.</p>
           </div>
 
-          <div className="space-y-2">
-            <span className="text-sm font-medium text-foreground">Work modes</span>
-            <div className="flex flex-wrap gap-4">
-              {WORK_MODE_VALUES.map((mode) => (
-                <label key={mode} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    name="workModes"
-                    value={mode}
-                    checked={state.workModes.includes(mode)}
-                    disabled={saving}
-                    onChange={(e) => toggleWorkMode(mode, e.target.checked)}
-                    className="h-4 w-4 rounded border-border bg-muted accent-brand-600"
-                  />
-                  {WORK_MODE_LABELS[mode]}
-                </label>
-              ))}
+          <div className="grid grid-cols-1 gap-4 rounded-lg border border-border/80 bg-muted/20 p-3.5 sm:grid-cols-2 sm:items-center">
+            <div className="space-y-2">
+              <span className="text-sm font-medium text-foreground">Work modes</span>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {WORK_MODE_VALUES.map((mode) => (
+                  <label key={mode} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      name="workModes"
+                      value={mode}
+                      checked={state.workModes.includes(mode)}
+                      disabled={saving}
+                      onChange={(e) => toggleWorkMode(mode, e.target.checked)}
+                      className="h-4 w-4 rounded border-border bg-muted accent-brand-600"
+                    />
+                    {WORK_MODE_LABELS[mode]}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 sm:border-l sm:border-border/60 sm:pl-4">
+              <span className="text-sm font-medium text-foreground">Relocation</span>
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="openToRelocation"
+                  value="true"
+                  checked={state.openToRelocation}
+                  disabled={saving}
+                  onChange={(e) => set("openToRelocation", e.target.checked)}
+                  className="h-4 w-4 rounded border-border bg-muted accent-brand-600"
+                />
+                Open to relocation
+              </label>
             </div>
           </div>
-
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="openToRelocation"
-              value="true"
-              checked={state.openToRelocation}
-              disabled={saving}
-              onChange={(e) => set("openToRelocation", e.target.checked)}
-              className="h-4 w-4 rounded border-border bg-muted accent-brand-600"
-            />
-            Open to relocation
-          </label>
 
           <div className="space-y-2">
             <Label htmlFor="workAuthorization">Work authorization</Label>
@@ -254,7 +259,7 @@ export function PreferencesForm({ values }: { values: CareerPreferencesValues })
             </Select>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-2">
               <Label htmlFor="salaryMin">Salary min</Label>
               <Input

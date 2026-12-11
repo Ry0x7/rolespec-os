@@ -3,6 +3,12 @@ import { getAnthropicModel } from "./ai-providers/anthropic"
 import { getDeepSeekModel } from "./ai-providers/deepseek"
 import { getGoogleModel } from "./ai-providers/google"
 import {
+  getCustomOpenAIModel,
+  getGroqModel,
+  getOpenRouterModel,
+  normalizeOpenAiBaseUrl,
+} from "./ai-providers/openai-compatible"
+import {
   AI_PROVIDER_META,
   DEFAULT_AI_PROVIDER,
   isAiProvider,
@@ -12,6 +18,8 @@ import {
 } from "./ai-providers/constants"
 import { resolveCodexModelId } from "./ai-providers/codex-paths"
 import { resolveOpenCodeModelId } from "./ai-providers/opencode-models"
+import { resolveAntigravityModelId } from "./ai-providers/antigravity-cli"
+import { resolveGeminiCliModelId } from "./ai-providers/gemini-cli"
 import { prisma } from "./prisma"
 import { tryDecryptSecret } from "./secret-box"
 import { logger } from "@/shared/lib/logger"
@@ -101,8 +109,11 @@ function envProvider(settings?: AiSettingsValue | null): AiProvider {
 
   if (process.env.OPENAI_API_KEY || settings?.openaiApiKeyEnc) return "openai"
   if (process.env.ANTHROPIC_API_KEY || settings?.anthropicApiKeyEnc) return "anthropic"
+  if (process.env.OPENROUTER_API_KEY) return "openrouter"
+  if (process.env.GROQ_API_KEY) return "groq"
   if (process.env.DEEPSEEK_API_KEY) return "deepseek"
   if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) return "google"
+  if (process.env.CUSTOM_OPENAI_BASE_URL) return "custom-openai"
 
   return DEFAULT_AI_PROVIDER
 }
@@ -133,6 +144,8 @@ async function storedApiKey(provider: AiProvider): Promise<string | undefined> {
 function defaultModelFor(provider: AiProvider): string {
   if (provider === "codex-cli") return resolveCodexModelId()
   if (provider === "opencode-cli") return resolveOpenCodeModelId()
+  if (provider === "antigravity-cli") return resolveAntigravityModelId()
+  if (provider === "gemini-cli") return resolveGeminiCliModelId()
   return AI_PROVIDER_META[provider].defaultModel
 }
 
@@ -213,6 +226,8 @@ export interface ResolvedAiConfig {
    * back to the deployment key" — only ever the case on the admin path.
    */
   apiKey?: string
+  /** Optional custom OpenAI-compatible base URL configured by the user. */
+  baseUrl?: string | null
   /** Per-user override of the daily request cap; null = use the default. */
   dailyRequestLimit: number | null
   /** True when a model id was explicitly chosen, so the cheap tier must not override it. */
@@ -234,6 +249,7 @@ interface UserAiContext {
   model: string | null
   /** Ciphertext as stored — never decrypted into the cache. */
   apiKeyEnc: string | null
+  baseUrls: Record<string, string>
   stageSettings: UserAiStageContext[]
 }
 
@@ -261,12 +277,30 @@ async function readUserAiContext(userId: string): Promise<UserAiContext | null> 
     select: {
       role: true,
       aiDailyRequestLimit: true,
+      preferences: true,
       aiSettings: { select: { provider: true, model: true, apiKeyEnc: true } },
       aiStageSettings: {
         select: { stage: true, provider: true, model: true, apiKeyEnc: true },
       },
     },
   })
+
+  const rawBaseUrls =
+    user?.preferences &&
+    typeof user.preferences === "object" &&
+    !Array.isArray(user.preferences) &&
+    "aiBaseUrls" in user.preferences &&
+    user.preferences.aiBaseUrls &&
+    typeof user.preferences.aiBaseUrls === "object" &&
+    !Array.isArray(user.preferences.aiBaseUrls)
+      ? (user.preferences.aiBaseUrls as Record<string, unknown>)
+      : null
+  const baseUrls: Record<string, string> = {}
+  if (rawBaseUrls) {
+    for (const [k, v] of Object.entries(rawBaseUrls)) {
+      if (typeof v === "string" && v.trim()) baseUrls[k] = v.trim()
+    }
+  }
 
   const value: UserAiContext | null = user
     ? {
@@ -275,6 +309,7 @@ async function readUserAiContext(userId: string): Promise<UserAiContext | null> 
         provider: user.aiSettings?.provider ?? null,
         model: user.aiSettings?.model ?? null,
         apiKeyEnc: user.aiSettings?.apiKeyEnc ?? null,
+        baseUrls,
         stageSettings: user.aiStageSettings ?? [],
       }
     : null
@@ -348,6 +383,7 @@ export async function getEffectiveAiConfigForUser(
       maxOutputTokens,
       apiKey:
         stageApiKey ?? (ctx?.provider === provider ? userApiKey : undefined),
+      baseUrl: ctx?.baseUrls[provider] ?? null,
       dailyRequestLimit,
       modelPinned: model !== null,
     }
@@ -363,6 +399,7 @@ export async function getEffectiveAiConfigForUser(
         temperature,
         maxOutputTokens,
         apiKey: personal.apiKey,
+        baseUrl: ctx.baseUrls[personal.provider] ?? null,
         dailyRequestLimit,
         modelPinned: personal.modelPinned,
       }
@@ -422,6 +459,7 @@ export async function assertAiConfigUsable(config: {
   provider: AiProvider
   source?: "db" | "env" | "user"
   apiKey?: string
+  baseUrl?: string | null
 }): Promise<void> {
   const { provider } = config
   const source = config.source ?? "env"
@@ -430,6 +468,19 @@ export async function assertAiConfigUsable(config: {
   assertProviderRunnable(provider, source)
   if (meta.localOnly) return
 
+  if (provider === "custom-openai") {
+    const resolvedUrl =
+      normalizeOpenAiBaseUrl(config.baseUrl) ??
+      normalizeOpenAiBaseUrl(process.env.CUSTOM_OPENAI_BASE_URL)
+    if (!resolvedUrl) {
+      throw new AiKeyRequiredError(
+        "Add a Base URL for your Custom OpenAI-Compatible endpoint in Settings → AI."
+      )
+    }
+    return
+  }
+
+  if (meta.apiKeyOptional) return
   if (config.apiKey?.trim()) return
   if (!meta.credentialEnvVar) return
 
@@ -452,10 +503,12 @@ export async function getAIModel(override?: {
   model: string
   source?: "db" | "env" | "user"
   apiKey?: string
+  baseUrl?: string | null
 }) {
   const resolved = override ?? (await getEffectiveAiConfig())
   const { provider, model } = resolved
   const explicitKey = override?.apiKey
+  const explicitBaseUrl = override?.baseUrl
 
   // `ai-generate` has already run the fuller `assertAiConfigUsable` before
   // reserving quota; this repeat keeps the guard on a direct caller. The key
@@ -467,7 +520,7 @@ export async function getAIModel(override?: {
     case "openai":
       return getOpenAIModel(model, explicitKey ?? (await storedApiKey("openai")))
     case "ollama":
-      return getOllamaModel(model)
+      return getOllamaModel(model, explicitBaseUrl)
     case "anthropic":
       return getAnthropicModel(model, explicitKey ?? (await storedApiKey("anthropic")))
     case "deepseek":
@@ -478,8 +531,14 @@ export async function getAIModel(override?: {
       // No deployment-wide stored key column for Google: it is either the
       // caller's own key or GOOGLE_GENERATIVE_AI_API_KEY.
       return getGoogleModel(model, explicitKey)
+    case "openrouter":
+      return getOpenRouterModel(model, explicitKey)
+    case "groq":
+      return getGroqModel(model, explicitKey)
+    case "custom-openai":
+      return getCustomOpenAIModel(model, explicitKey, explicitBaseUrl)
     case "lmstudio":
-      return getLMStudioModel(model)
+      return getLMStudioModel(model, explicitBaseUrl)
     case "claude-code": {
       // Imported lazily so @anthropic-ai/claude-agent-sdk and its eight
       // per-platform binary packages are not traced into every serverless
@@ -493,6 +552,10 @@ export async function getAIModel(override?: {
       // ESM-only, so it must not be pulled into every AI-touching module.
       const { getCodexCliModel } = await import("./ai-providers/codex-cli")
       return getCodexCliModel(model)
+    }
+    case "gemini-cli": {
+      const { getGeminiCliModel } = await import("./ai-providers/gemini-cli")
+      return getGeminiCliModel(model)
     }
     case "opencode-cli": {
       // Lazy so the child_process/CLI plumbing is only loaded when this

@@ -9,6 +9,7 @@ import { cn } from "@/shared/lib/utils"
 import { LogoMark } from "@/features/marketing/components/logo-mark"
 import { navigationGroups, footerNavigation } from "@/config/navigation"
 import { tourTargetForHref } from "@/shared/lib/guided-tour"
+import { startDesktopWindowDrag } from "./desktop-window-controls"
 
 const ALL_NAV_HREFS: string[] = [
   ...navigationGroups.flatMap((group) => group.items.map((item) => item.href)),
@@ -133,7 +134,11 @@ export const SidebarNav = memo(function SidebarNav({
 
   return (
     <>
-      <div className="sidebar-brand flex h-14 shrink-0 items-center gap-2 border-b border-border px-5">
+      <div
+        data-tauri-drag-region
+        onMouseDown={startDesktopWindowDrag}
+        className="sidebar-brand flex h-14 shrink-0 select-none items-center gap-2 border-b border-border px-5"
+      >
         {collapseToggle?.collapsed ? (
           // In the 72px rail the logo IS the expand control: a second 32px
           // button beside a 24px mark left the pair cramped and off-balance.

@@ -22,17 +22,19 @@ export function SettingsTabs() {
     <>
       <nav
         aria-label="Settings"
-        className="hidden w-56 shrink-0 lg:sticky lg:top-20 lg:block lg:self-start"
+        className="hidden w-52 shrink-0 lg:sticky lg:top-20 lg:block lg:self-start"
       >
         {groups.map((group, index) => (
           <div
             key={group.label}
             className={cn(
               "space-y-1",
-              index > 0 && "mt-4 border-t border-border/60 pt-4"
+              index > 0 && "mt-5 border-t border-border/60 pt-4"
             )}
           >
-            <p className="px-2 pb-1 text-xs text-muted-foreground">{group.label}</p>
+            <p className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              {group.label}
+            </p>
             {group.items.map((item) => {
               const active = activeHref === item.href
               return (
@@ -41,7 +43,7 @@ export function SettingsTabs() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors duration-150",
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors duration-150",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
                       ? "bg-muted font-medium text-foreground"
@@ -54,7 +56,7 @@ export function SettingsTabs() {
                       active ? "text-brand-400" : "text-muted-foreground"
                     )}
                   />
-                  {item.label}
+                  <span className="truncate">{item.label}</span>
                 </Link>
               )
             })}

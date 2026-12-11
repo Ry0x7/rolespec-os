@@ -29,8 +29,10 @@ export default async function OnboardingPage() {
       applicationGoalPeriod={profile?.applicationGoalPeriod ?? "WEEKLY"}
       savedProvider={ai.savedProvider}
       savedModel={ai.model}
+      savedBaseUrls={ai.baseUrls}
       hasSavedKey={ai.hasSavedKey}
       {...(ai.last4 ? { last4: ai.last4 } : {})}
+      canInstallClis={ai.canInstallClis}
       diagnostics={ai.diagnostics}
       resumeCount={resumeCount}
     />

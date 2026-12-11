@@ -22,6 +22,11 @@ import { GuidedTour } from "./guided-tour"
 import { startGuidedTour } from "@/shared/lib/guided-tour"
 import { AttentionInbox } from "@/features/dashboard/components/attention-inbox"
 import { WorkflowModeSwitch } from "@/features/workflows/components/workflow-mode-switch"
+import {
+  DesktopWindowControls,
+  startDesktopWindowDrag,
+  useIsDesktopWindow,
+} from "./desktop-window-controls"
 
 function initialOf(name?: string | null, email?: string | null) {
   const source = name?.trim() || email?.trim() || ""
@@ -47,6 +52,7 @@ interface HeaderProps {
 export const Header = memo(function Header({ owner, canLock = false }: HeaderProps) {
   const pathname = usePathname()
   const title = useMemo(() => getPageTitle(pathname), [pathname])
+  const isDesktop = useIsDesktopWindow()
   const [paletteToken, setPaletteToken] = useState(0)
   const openPalette = useCallback(() => {
     setPaletteToken((n) => n + 1)
@@ -56,15 +62,21 @@ export const Header = memo(function Header({ owner, canLock = false }: HeaderPro
     <>
       <CommandPalette openToken={paletteToken} />
       <GuidedTour />
-      {/* Apple toolbar material: translucent + blur + saturation, content scrolls under. */}
-      <header className="sticky top-0 z-[var(--z-sticky)] flex min-h-14 flex-wrap items-center gap-2 border-b border-border bg-background/72 px-4 py-1 backdrop-blur-xl lg:px-6">
+      {/* Merged desktop title bar & toolbar: translucent + blur, draggable on bare space. */}
+      <header
+        data-tauri-drag-region={isDesktop ? "" : undefined}
+        onMouseDown={isDesktop ? startDesktopWindowDrag : undefined}
+        className={`sticky top-0 z-[var(--z-sticky)] flex h-14 select-none items-center gap-2 border-b border-border bg-background/80 backdrop-blur-xl ${
+          isDesktop ? "pl-4 pr-0 lg:pl-6" : "px-4 lg:px-6"
+        }`}
+      >
         <MobileNav />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{title}</p>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium leading-tight text-foreground">{title}</p>
           <Breadcrumbs />
         </div>
 
-        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <div className="hidden sm:block"><WorkflowModeSwitch compact /></div>
           <button
             type="button"
@@ -79,7 +91,7 @@ export const Header = memo(function Header({ owner, canLock = false }: HeaderPro
           <button
             type="button"
             onClick={openPalette}
-            className="hidden h-9 items-center gap-2 rounded-md border border-border bg-muted px-3 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex"
+            className="hidden h-9 items-center gap-2 rounded-md border border-border bg-muted/70 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex"
             aria-label="Open quick actions (Control or Command K)"
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -97,7 +109,7 @@ export const Header = memo(function Header({ owner, canLock = false }: HeaderPro
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Workspace menu"
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-muted text-xs font-semibold text-foreground transition-colors duration-150 hover:bg-input active:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-muted text-xs font-semibold text-foreground transition-colors duration-150 hover:bg-input active:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {initialOf(owner.name, owner.email)}
             </DropdownMenuTrigger>
@@ -129,6 +141,11 @@ export const Header = memo(function Header({ owner, canLock = false }: HeaderPro
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
+          {isDesktop ? (
+            <div className="ml-1 flex h-14 items-center border-l border-border/60">
+              <DesktopWindowControls className="h-full [&>button]:h-14" />
+            </div>
+          ) : null}
         </div>
       </header>
     </>

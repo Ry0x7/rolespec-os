@@ -1,6 +1,9 @@
+import { DesktopTitleBarOverlay } from "@/shared/components/desktop-window-controls"
+
 export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="force-dark dark relative flex min-h-dvh items-start justify-center bg-background py-8 sm:items-center sm:py-12 text-foreground">
+    <div className="force-dark dark relative flex min-h-dvh items-start justify-center bg-background pt-14 pb-8 sm:items-center sm:py-14 text-foreground">
+      <DesktopTitleBarOverlay title="RoleSpec OS — Setup" />
       {/* Ambient background aura glow */}
       <div
         aria-hidden="true"

@@ -1080,10 +1080,10 @@ export function IntakePanel({
                   No resumes yet. Upload one below, or add career facts manually.
                 </p>
               ) : (
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Select
                     id="intake-resume-select"
-                    className="min-w-0"
+                    className="min-w-0 flex-1"
                     value={resumeId}
                     onChange={(event) => setResumeId(event.target.value)}
                   >
@@ -1114,10 +1114,10 @@ export function IntakePanel({
             </div>
             <div className="space-y-2 border-t border-border pt-4">
               <Label htmlFor="intake-resume-file">Or upload a PDF or DOCX</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Input
                   id="intake-resume-file"
-                  className="min-w-0"
+                  className="min-w-0 flex-1 file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-foreground"
                   type="file"
                   accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(event) =>
@@ -1479,24 +1479,36 @@ export function IntakePanel({
         <div className="space-y-3 border-t border-border pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-foreground">Intake runs</h3>
-            {activeId && <Button type="button" variant="outline" size="sm" disabled={offline} onClick={() => void handleReviewChange()}>Refresh run</Button>}
-            {runs.length > 0 && (
-              <Select
-                aria-label="Choose an intake run"
-                className="h-8 max-w-[18rem] text-xs"
-                value={activeId ?? ""}
-                onChange={(event) => setActiveId(event.target.value || null)}
-              >
-                {runs.map((run) => (
-                  <option key={run.id} value={run.id}>
-                    {formatDate(run.createdAt)} · {run.status.toLowerCase()} ·{" "}
-                    {run.requestedSources
-                      .map((source) => INTAKE_SOURCE_LABELS[source])
-                      .join(", ")}
-                  </option>
-                ))}
-              </Select>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {runs.length > 0 && (
+                <Select
+                  aria-label="Choose an intake run"
+                  className="h-8 w-auto max-w-[18rem] text-xs"
+                  value={activeId ?? ""}
+                  onChange={(event) => setActiveId(event.target.value || null)}
+                >
+                  {runs.map((run) => (
+                    <option key={run.id} value={run.id}>
+                      {formatDate(run.createdAt)} · {run.status.toLowerCase()} ·{" "}
+                      {run.requestedSources
+                        .map((source) => INTAKE_SOURCE_LABELS[source])
+                        .join(", ")}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {activeId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={offline}
+                  onClick={() => void handleReviewChange()}
+                >
+                  Refresh run
+                </Button>
+              )}
+            </div>
           </div>
 
           {!activeRun ? (
