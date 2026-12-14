@@ -127,7 +127,6 @@ describe("leaderboard opportunity filters", () => {
   it("moves a payless posting to Needs more info instead of guessing its pay", async () => {
     renderLeaderboard()
     await screen.findByText("Role A")
-    fireEvent.click(screen.getByRole("button", { name: "Show all 3 ranked roles" }))
     fireEvent.click(screen.getByRole("button", { name: /^Filters/ }))
     fireEvent.click(screen.getByLabelText("Only postings that state their pay"))
 

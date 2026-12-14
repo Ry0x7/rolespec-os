@@ -13,7 +13,7 @@ describe("PDF hyphenation is disabled", () => {
   it("registers a no-op hyphenation callback on the font store", () => {
     const callback = Font.getHyphenationCallback()
     expect(typeof callback).toBe("function")
-    expect(callback!("Extraordinarily")).toEqual(["Extraordinarily"])
+    expect(callback!("Extraordinarily", () => ["Ex", "tra"])).toEqual(["Extraordinarily"])
   })
 
   it("does not split a long word at a narrow measure in a real render", async () => {
