@@ -78,15 +78,15 @@ describe("persisted opportunity leaderboard", () => {
     render(<OpportunityLeaderboard jobs={manyJobs} />)
 
     await screen.findByText("Role 1")
-    // jsdom has no matchMedia, so the component uses its phone branch (two
-    // rows). The desktop branch shows five.
-    expect(screen.queryByText("Role 3")).toBeNull()
+    // jsdom's default 1024px viewport matches `(min-width: 640px)`, so the
+    // component uses its desktop branch (five rows; phones show two).
+    expect(screen.queryByText("Role 6")).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Show all 8 ranked roles" }))
     expect(screen.getByText("Role 8")).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("button", { name: "Show top 2" }))
-    expect(screen.queryByText("Role 3")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Show top 5" }))
+    expect(screen.queryByText("Role 6")).toBeNull()
   })
 
   it("disables ranking when offline and offers honest empty state", async () => {
