@@ -12,6 +12,9 @@ import { ShowcaseFooter } from "./components/showcase-footer"
 import { DashboardMock } from "./components/dashboard-mock"
 import { BeyondJobs } from "./components/beyond-jobs"
 import { ScrollShowcase } from "./components/depth"
+import { HeroField } from "./components/hero-field"
+import { PipelineDemo } from "./components/pipeline-demo"
+import { Faq } from "./components/faq"
 
 const RELEASES_URL = "https://github.com/Ry0x7/rolespec-os/releases/latest"
 
@@ -34,6 +37,11 @@ function ShowcaseApp() {
       root.classList.remove("reduce-motion")
     }
   }, [isReducedMotion])
+
+  // The build ships the hero copy as static HTML for crawlers and first paint.
+  // When it was there, appear instantly instead of fading in a second time.
+  const [hadShell] = useState(() => typeof document !== "undefined" && !!document.getElementById("seo-shell"))
+  const intro = <T,>(from: T) => (hadShell ? (false as const) : from)
 
   // Theme: stored choice wins, otherwise follow the OS. The pre-paint script
   // in index.html applies the same logic before first paint (no flash).
@@ -69,10 +77,11 @@ function ShowcaseApp() {
 
         <main id="main-content" className="overflow-x-clip">
           {/* HERO — headline, action, product. Nothing else. */}
-          <section aria-labelledby="hero-heading" className="mx-auto max-w-5xl px-4 pb-12 pt-16 text-center sm:px-6 sm:pt-24">
+          <section aria-labelledby="hero-heading" className="hero relative isolate mx-auto max-w-5xl px-4 pb-12 pt-16 text-center sm:px-6 sm:pt-24">
+            <HeroField still={isReducedMotion} />
             <motion.h1
               id="hero-heading"
-              initial={{ opacity: 0, y: 24 }}
+              initial={intro({ opacity: 0, y: 24 })}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
               className="text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.02em] sm:text-6xl lg:text-7xl"
@@ -81,7 +90,7 @@ function ShowcaseApp() {
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 24 }}
+              initial={intro({ opacity: 0, y: 24 })}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
               className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed sm:text-xl"
@@ -93,7 +102,7 @@ function ShowcaseApp() {
             </motion.p>
 
             <motion.div
-              initial={{ opacity: 0, y: 24 }}
+              initial={intro({ opacity: 0, y: 24 })}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row"
@@ -102,8 +111,8 @@ function ShowcaseApp() {
                 <DownloadIcon className="h-5 w-5" />
                 Download for Windows
               </a>
-              <a href="#workflows" className="link-more">
-                See how it works
+              <a href="#pipeline" className="link-more">
+                Watch it run
                 <ChevronRightIcon className="h-4 w-4" />
               </a>
             </motion.div>
@@ -139,11 +148,13 @@ function ShowcaseApp() {
             </motion.div>
           </section>
 
+          <PipelineDemo isReducedMotion={isReducedMotion} />
           <WorkflowPreview isReducedMotion={isReducedMotion} />
           <FeatureSections isReducedMotion={isReducedMotion} />
           <BeyondJobs />
           <ModelMatrix />
           <QuickstartTabs />
+          <Faq />
         </main>
 
         <ShowcaseFooter />

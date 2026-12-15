@@ -9,6 +9,7 @@ interface ShowcaseNavProps {
 }
 
 const LINKS = [
+  { href: "#pipeline", label: "Live demo" },
   { href: "#workflows", label: "How it works" },
   { href: "#features", label: "Features" },
   { href: "#beyond", label: "Clients" },
@@ -38,7 +39,7 @@ export function ShowcaseNav({ isReducedMotion, onToggleMotion, theme, onToggleTh
   return (
     <header className="sticky top-0 z-50 w-full border-b" style={{ background: "var(--nav-bg)", borderColor: "var(--border-soft)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}>
       <div className="mx-auto flex h-12 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
-        <a href="#" className="flex shrink-0 items-center gap-2" aria-label="RoleSpec OS home" style={{ color: "var(--text)" }}>
+        <a href="#" className="flex min-h-11 shrink-0 items-center gap-2" aria-label="RoleSpec OS home" style={{ color: "var(--text)" }}>
           <LogoMarkIcon className="h-6 w-6" />
           <span className="text-sm font-semibold tracking-tight">RoleSpec OS</span>
         </a>

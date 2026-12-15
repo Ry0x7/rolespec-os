@@ -28,7 +28,7 @@ export function ShowcaseFooter() {
 
           <nav aria-label="Footer" className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm" style={{ color: "var(--text-2)" }}>
             {LINKS.map((l) => (
-              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="transition-colors hover:text-[var(--text)]">
+              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center transition-colors hover:text-[var(--text)]">
                 {l.label}
               </a>
             ))}
