@@ -11,7 +11,10 @@ export const SITE = {
   title: "RoleSpec OS: Private Job Search Tool, Resume Tailoring & Application Tracker",
   description:
     "Free private job search tool: rank jobs with explainable scores, tailor your resume to any role, check ATS match, find freelance clients and track every application. Runs offline.",
-  ogImage: "https://rolespec.ry0x7.dev/RoleSpecOS/banner-2.1.webp",
+  ogTitle: "Your job search, in one private place",
+  ogDescription:
+    "Tailor resumes, find work and track every application, all on your own machine with zero telemetry.",
+  ogImage: "https://rolespec.ry0x7.dev/RoleSpecOS/og-card.png",
   releases: "https://github.com/Ry0x7/rolespec-os/releases/latest",
   repo: "https://github.com/Ry0x7/rolespec-os",
 } as const
