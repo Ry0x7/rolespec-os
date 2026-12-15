@@ -75,11 +75,10 @@ Full notes: [RoleSpec OS v2.3.0](docs/releases/v2.3.0.md) · [v2.2.1](docs/relea
   </tr>
 </table>
 
-The [hosted showcase](https://rolespec.ry0x7.dev/) renders these views as live HTML
-mocks rather than downscaled captures; use **Expand** under a mock for the
-full-size preview. It also carries an illustrative three.js model of the
-background pipeline (discover, rank, tailor, review, track) in three scenarios;
-the 3D code loads lazily and the page works without WebGL.
+The [hosted showcase](https://rolespec.ry0x7.dev/) renders the actual RoleSpec OS
+component library as a live interactive walkthrough (Discover, Rank, Tailor,
+Review, and Track across job tailoring, Find clients, and Full AI scenarios)
+rather than downscaled screenshots or abstract 3D graphics.
 
 ## Quick start
 
