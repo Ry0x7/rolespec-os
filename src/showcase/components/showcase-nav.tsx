@@ -46,7 +46,9 @@ export function ShowcaseNav({ isReducedMotion, onToggleMotion, theme, onToggleTh
 
         <nav aria-label="Main" className="hidden items-center gap-5 text-sm md:flex lg:gap-7" style={{ color: "var(--text-2)" }}>
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="opacity-80 transition-opacity hover:opacity-100">{l.label}</a>
+            // "Live demo" waits for lg: at md the row has no spare width, and a
+            // wider system font pushed the Download button off-screen.
+            <a key={l.href} href={l.href} className={`opacity-80 transition-opacity hover:opacity-100${l.href === "#pipeline" ? " hidden lg:inline" : ""}`}>{l.label}</a>
           ))}
         </nav>
 

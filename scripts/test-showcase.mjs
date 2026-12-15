@@ -198,6 +198,17 @@ async function main() {
       await context.close()
     }
 
+    // A wider system font (CI's Linux fallback is wider than most desktops') must
+    // not push the nav off-screen: the "Live demo" link once did exactly that at 768px.
+    for (const width of [768, 1024]) {
+      const { context, page } = await open(browser, url, { viewport: { width, height: 1024 } })
+      await page.addStyleTag({ content: "*{font-family:Verdana,'DejaVu Sans',sans-serif !important}" })
+      await page.waitForTimeout(300)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      check(overflow <= 0, `wide font at ${width}px: page scrolls sideways by ${overflow}px`)
+      await context.close()
+    }
+
     // Support card: shows ~8s after the first interaction, offers both links,
     // snoozes for 7 days on "Maybe later", and stays away once dismissed for good.
     {
