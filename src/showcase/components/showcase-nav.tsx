@@ -9,6 +9,7 @@ interface ShowcaseNavProps {
 }
 
 const LINKS = [
+  { href: "#pipeline", label: "Live demo" },
   { href: "#workflows", label: "How it works" },
   { href: "#features", label: "Features" },
   { href: "#beyond", label: "Clients" },
@@ -38,14 +39,16 @@ export function ShowcaseNav({ isReducedMotion, onToggleMotion, theme, onToggleTh
   return (
     <header className="sticky top-0 z-50 w-full border-b" style={{ background: "var(--nav-bg)", borderColor: "var(--border-soft)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}>
       <div className="mx-auto flex h-12 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
-        <a href="#" className="flex shrink-0 items-center gap-2" aria-label="RoleSpec OS home" style={{ color: "var(--text)" }}>
+        <a href="#" className="flex min-h-11 shrink-0 items-center gap-2" aria-label="RoleSpec OS home" style={{ color: "var(--text)" }}>
           <LogoMarkIcon className="h-6 w-6" />
           <span className="text-sm font-semibold tracking-tight">RoleSpec OS</span>
         </a>
 
         <nav aria-label="Main" className="hidden items-center gap-5 text-sm md:flex lg:gap-7" style={{ color: "var(--text-2)" }}>
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="opacity-80 transition-opacity hover:opacity-100">{l.label}</a>
+            // "Live demo" waits for lg: at md the row has no spare width, and a
+            // wider system font pushed the Download button off-screen.
+            <a key={l.href} href={l.href} className={`opacity-80 transition-opacity hover:opacity-100${l.href === "#pipeline" ? " hidden lg:inline" : ""}`}>{l.label}</a>
           ))}
         </nav>
 
@@ -117,6 +120,9 @@ export function ShowcaseNav({ isReducedMotion, onToggleMotion, theme, onToggleTh
                 <a href={l.href} onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>{l.label}</a>
               </li>
             ))}
+            <li>
+              <a href="https://github.com/sponsors/Ry0x7" target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>GitHub Sponsors</a>
+            </li>
             <li>
               <a href="https://ko-fi.com/ry0x7" target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>Support on Ko-fi</a>
             </li>

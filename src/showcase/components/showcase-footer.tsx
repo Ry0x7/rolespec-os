@@ -7,6 +7,7 @@ const LINKS = [
   { href: "https://github.com/Ry0x7/rolespec-os/releases/latest", label: "Latest release" },
   { href: "https://github.com/Ry0x7/rolespec-os/blob/main/LICENSE", label: "Personal-use license" },
   { href: "https://github.com/Ry0x7", label: "Publisher: Chryypt" },
+  { href: "https://github.com/sponsors/Ry0x7", label: "GitHub Sponsors" },
   { href: "https://ko-fi.com/ry0x7", label: "Support on Ko-fi" },
 ]
 
@@ -28,7 +29,7 @@ export function ShowcaseFooter() {
 
           <nav aria-label="Footer" className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm" style={{ color: "var(--text-2)" }}>
             {LINKS.map((l) => (
-              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="transition-colors hover:text-[var(--text)]">
+              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center transition-colors hover:text-[var(--text)]">
                 {l.label}
               </a>
             ))}

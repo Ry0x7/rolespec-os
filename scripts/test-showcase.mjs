@@ -13,7 +13,7 @@ import { chromium } from "playwright"
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const OUT = path.join(ROOT, "dist-showcase")
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp", ".xml": "application/xml", ".txt": "text/plain" }
-const SECTIONS = ["#workflows", "#features", "#beyond", "#models", "#quickstart"]
+const SECTIONS = ["#pipeline", "#workflows", "#features", "#beyond", "#models", "#quickstart", "#faq"]
 const VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 768, height: 1024 },
@@ -47,8 +47,14 @@ function serve() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)))
 }
 
-async function open(browser, url, options) {
-  const context = await browser.newContext(options)
+async function open(browser, url, options = {}) {
+  // The support card appears after a short while and could cover what a test
+  // clicks, so it is switched off unless a test asks for it (supportCard: true).
+  const { supportCard, ...contextOptions } = options
+  const context = await browser.newContext(contextOptions)
+  if (!supportCard) {
+    await context.addInitScript(() => localStorage.setItem("rolespec-support-card", JSON.stringify({ never: true })))
+  }
   const page = await context.newPage()
   const errors = []
   page.on("pageerror", (err) => errors.push(err.message))
@@ -58,6 +64,14 @@ async function open(browser, url, options) {
   await page.goto(url, { waitUntil: "load" })
   await page.waitForSelector("#hero-heading")
   return { context, page, errors }
+}
+
+// A scene starts when it nears the viewport and reports "on" or, with no WebGL
+// (some CI browsers), "off". Either is fine; "pending" forever is not.
+async function sceneState(page, selector) {
+  await page.locator(selector).scrollIntoViewIfNeeded()
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute("data-webgl") !== "pending", selector, { timeout: 20000 })
+  return page.getAttribute(selector, "data-webgl")
 }
 
 function tiltOf(page) {
@@ -141,6 +155,26 @@ async function main() {
       await page.waitForTimeout(200)
       check(await page.locator("dialog[open]").count() === 0, "Escape does not close the mock dialog")
 
+      // 3D pipeline demo: scenarios switch by click and by arrow key, and the
+      // stage list works whether or not WebGL is available.
+      {
+        const state = await sceneState(page, "#pipeline")
+        check(state === "on" || state === "off", `pipeline scene never settled: ${state}`)
+        if (state === "off") check(await page.locator("#pipeline .stage3d-fallback").isVisible(), "no-WebGL fallback message is missing")
+        const tabs = page.locator("#pipeline [role=tab]")
+        check((await tabs.count()) === 3, "pipeline demo should offer three scenarios")
+        check((await page.locator("#pipeline .stage3d-stages li").count()) === 5, "pipeline demo should list five stages")
+        const blurb = () => page.locator("#pipeline .stage3d-blurb").innerText()
+        const first = await blurb()
+        await tabs.nth(1).click()
+        check((await tabs.nth(1).getAttribute("aria-selected")) === "true", "clicking a scenario tab does not select it")
+        check((await blurb()) !== first, "scenario blurb did not change")
+        await page.keyboard.press("ArrowRight")
+        check((await tabs.nth(2).getAttribute("aria-selected")) === "true", "ArrowRight does not move to the next scenario")
+        check(await tabs.nth(2).evaluate((el) => el === document.activeElement), "ArrowRight does not move focus with the selection")
+        check((await page.locator("#pipeline .stage3d-stages li.is-active").count()) === 1, "exactly one stage should be active")
+      }
+
       // Theme toggle flips the page and remembers it.
       const before = await page.getAttribute("html", "data-theme")
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -157,8 +191,49 @@ async function main() {
       const transform = await page.evaluate(() => getComputedStyle(document.querySelector(".scroll-showcase-plane")).transform)
       check(transform === "none", `hero plane is transformed with reduced motion: ${transform}`)
       check((await page.locator(".scroll-turn").count()) === 0, "feature mocks still turn with reduced motion")
+      // The 3D scenes render one still frame instead of animating.
+      const still = await sceneState(page, "#pipeline")
+      check(still === "on" || still === "off", `reduced motion: pipeline scene never settled: ${still}`)
       check(errors.length === 0, `reduced motion: console errors: ${errors.join(" | ")}`)
       await context.close()
+    }
+
+    // A wider system font (CI's Linux fallback is wider than most desktops') must
+    // not push the nav off-screen: the "Live demo" link once did exactly that at 768px.
+    for (const width of [768, 1024]) {
+      const { context, page } = await open(browser, url, { viewport: { width, height: 1024 } })
+      await page.addStyleTag({ content: "*{font-family:Verdana,'DejaVu Sans',sans-serif !important}" })
+      await page.waitForTimeout(300)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      check(overflow <= 0, `wide font at ${width}px: page scrolls sideways by ${overflow}px`)
+      await context.close()
+    }
+
+    // Support card: shows ~8s after the first interaction, offers both links,
+    // snoozes for 7 days on "Maybe later", and stays away once dismissed for good.
+    {
+      const fresh = await open(browser, url, { viewport: { width: 390, height: 844 }, supportCard: true })
+      const never = await open(browser, url, { viewport: { width: 1440, height: 900 } })
+      for (const { page } of [fresh, never]) await page.mouse.wheel(0, 600)
+      const card = fresh.page.locator(".support-card")
+      await card.waitFor({ timeout: 15000 })
+      check((await card.locator("a[href='https://github.com/sponsors/Ry0x7']").count()) === 1, "support card is missing GitHub Sponsors")
+      check((await card.locator("a[href='https://ko-fi.com/ry0x7']").count()) === 1, "support card is missing Ko-fi")
+      check(/v\d+\.\d+\.\d+/.test(await card.innerText()), "support card does not show the version")
+      const box = await card.boundingBox()
+      check(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `support card overflows the 390px viewport: ${JSON.stringify(box)}`)
+      check(await fresh.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "support card causes sideways scroll")
+      for (const control of await card.locator("a, button").all()) {
+        const h = (await control.boundingBox())?.height ?? 0
+        check(h >= 44, `support card control is only ${h}px tall`)
+      }
+      check(!(await never.page.locator(".support-card").count()), "support card shows after Don't show again")
+      await card.getByRole("button", { name: "Maybe later" }).click()
+      check((await card.count()) === 0, "Maybe later does not close the card")
+      const stored = await fresh.page.evaluate(() => JSON.parse(localStorage.getItem("rolespec-support-card") ?? "{}"))
+      const days = ((stored.until ?? 0) - Date.now()) / 86_400_000
+      check(days > 6.9 && days < 7.1, `Maybe later should snooze about 7 days, got ${days.toFixed(2)}`)
+      for (const { context } of [fresh, never]) await context.close()
     }
   } finally {
     await browser.close()
