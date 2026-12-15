@@ -108,6 +108,13 @@ async function build() {
   }
   fs.copyFileSync(bannerPath, path.join(targetRoleSpecDir, "banner-2.1.webp"))
 
+  // 1200x630 card used by link unfurls (Discord, Slack, X).
+  const ogCardPath = path.join(screenshotsDir, "og-card.png")
+  if (!fs.existsSync(ogCardPath)) {
+    throw new Error("Missing social card: screenshots/og-card.png")
+  }
+  fs.copyFileSync(ogCardPath, path.join(targetRoleSpecDir, "og-card.png"))
+
   // Copy favicon. This is the square app mark, not the wide README banner:
   // a 1280x420 banner rendered in a browser tab is unreadable.
   const publicFavicon = path.join(ROOT_DIR, "public", "icon.svg")
@@ -149,7 +156,7 @@ async function build() {
   <meta name="description" content="${esc(SITE.description)}">
   <link rel="canonical" href="${SITE.url}">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#3b82f6">
   <meta name="application-name" content="${SITE.name}">
 
   <!-- Open Graph / Social Media -->
@@ -157,17 +164,18 @@ async function build() {
   <meta property="og:site_name" content="${SITE.name}">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="${SITE.url}">
-  <meta property="og:title" content="${esc(SITE.title)}">
-  <meta property="og:description" content="${esc(SITE.description)}">
+  <meta property="og:title" content="${esc(SITE.ogTitle)}">
+  <meta property="og:description" content="${esc(SITE.ogDescription)}">
   <meta property="og:image" content="${SITE.ogImage}">
-  <meta property="og:image:width" content="1024">
-  <meta property="og:image:height" content="537">
-  <meta property="og:image:alt" content="RoleSpec OS, a private job search workspace">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="RoleSpec OS: your job search, in one private place.">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="${esc(SITE.title)}">
-  <meta name="twitter:description" content="${esc(SITE.description)}">
+  <meta name="twitter:title" content="${esc(SITE.ogTitle)}">
+  <meta name="twitter:description" content="${esc(SITE.ogDescription)}">
   <meta name="twitter:image" content="${SITE.ogImage}">
 
   <script type="application/ld+json">${ld}</script>

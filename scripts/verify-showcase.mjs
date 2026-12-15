@@ -36,6 +36,7 @@ function checkDeployable() {
     "sitemap.xml",
     "favicon.svg",
     path.join("RoleSpecOS", "banner-2.1.webp"),
+    path.join("RoleSpecOS", "og-card.png"),
   ]
   for (const rel of required) {
     if (!fs.existsSync(path.join(OUT, rel))) fail(`missing deploy artifact: ${rel}`)
@@ -63,6 +64,9 @@ function checkSeo() {
   const html = fs.readFileSync(path.join(OUT, "index.html"), "utf8")
   if ((html.match(/<h1[\s>]/g) ?? []).length !== 1) fail("index.html must ship exactly one static <h1>")
   for (const token of ['<link rel="canonical" href="https://rolespec.ry0x7.dev/">', 'name="robots"', 'property="og:image:width"', 'name="description"']) {
+    if (!html.includes(token)) fail(`index.html is missing ${token}`)
+  }
+  for (const token of ['content="https://rolespec.ry0x7.dev/RoleSpecOS/og-card.png"', 'property="og:image:height" content="630"']) {
     if (!html.includes(token)) fail(`index.html is missing ${token}`)
   }
   if (!html.includes('<script type="module" src="bundle.js">')) fail("bundle.js must load as a deferred module script")
