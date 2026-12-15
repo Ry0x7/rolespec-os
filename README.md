@@ -7,7 +7,7 @@ discovery, client leads for freelance and service work, application tracking and
 agent-prepared applications. It covers remote and on-site work, from office and tech roles to
 virtual assistance, healthcare, hospitality and skilled trades. Published by **Chryypt Inc**.
 
-[Website](https://rolespec.ry0x7.dev/) · [Download for Windows](https://github.com/Ry0x7/rolespec-os/releases/latest) · [Issues](https://github.com/Ry0x7/rolespec-os/issues) · [Personal-use license](LICENSE) · [Support on Ko-fi](https://ko-fi.com/ry0x7)
+[Website](https://rolespec.ry0x7.dev/) · [Download for Windows](https://github.com/Ry0x7/rolespec-os/releases/latest) · [Issues](https://github.com/Ry0x7/rolespec-os/issues) · [Personal-use license](LICENSE) · [Sponsor on GitHub](https://github.com/sponsors/Ry0x7) · [Support on Ko-fi](https://ko-fi.com/ry0x7)
 
 ## What it is
 
@@ -205,11 +205,12 @@ RoleSpec OS is published by **Chryypt Inc** and developed and maintained by
 
 ## Support
 
-RoleSpec OS is free and built by one person. If it helped your search, you can support it on
-[Ko-fi](https://ko-fi.com/ry0x7). The app works the same either way; it shows a small,
+RoleSpec OS is free and built by one person. If it helped your search, you can support it through
+[GitHub Sponsors](https://github.com/sponsors/Ry0x7) or [Ko-fi](https://ko-fi.com/ry0x7). The app works the same either way; it shows a small,
 dismissible reminder only after a few days of use, and **Don't show again** turns it off for good.
 A permanent **Support RoleSpec** link sits at the bottom of the sidebar.
 
+[![Sponsor RoleSpec OS on GitHub](https://img.shields.io/badge/GitHub%20Sponsors-Sponsor-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Ry0x7)
 [![Support RoleSpec OS on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20RoleSpec-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ry0x7)
 
 ## License
