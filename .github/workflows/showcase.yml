@@ -10,6 +10,9 @@ on:
     paths:
       - "package.json"
       - "src/showcase/**"
+      - "src/shared/ui/**"
+      - "src/shared/lib/utils.ts"
+      - "src/features/marketing/components/logo-mark.tsx"
       - "scripts/build-showcase.ts"
       - "scripts/verify-showcase.mjs"
       - "scripts/test-showcase.mjs"
@@ -22,6 +25,9 @@ on:
     paths:
       - "package.json"
       - "src/showcase/**"
+      - "src/shared/ui/**"
+      - "src/shared/lib/utils.ts"
+      - "src/features/marketing/components/logo-mark.tsx"
       - "scripts/build-showcase.ts"
       - "scripts/verify-showcase.mjs"
       - "scripts/test-showcase.mjs"

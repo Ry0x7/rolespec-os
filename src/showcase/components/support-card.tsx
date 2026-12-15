@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react"
+import { Heart } from "lucide-react"
 import { version } from "../../../package.json"
+import { buttonVariants } from "@/shared/ui/button"
+import { cn } from "@/shared/lib/utils"
 
 const STORAGE_KEY = "rolespec-support-card"
 const DAY_MS = 86_400_000
-const DWELL_MS = 25_000 // shown after this long on the page...
-const ENGAGED_MS = 8_000 // ...or this long after the first scroll, click or key press
+const DWELL_MS = 25_000
+const ENGAGED_MS = 8_000
 const SNOOZE_DAYS = { later: 7, supported: 30 }
 
 const SPONSORS_URL = "https://github.com/sponsors/Ry0x7"
@@ -18,7 +21,7 @@ interface Pref {
 function suppressed(): boolean {
   try {
     const pref = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Pref
-    return !!pref.never || (pref.until ?? 0) > Date.now()
+    return Boolean(pref.never) || (pref.until ?? 0) > Date.now()
   } catch {
     return false
   }
@@ -28,14 +31,15 @@ function remember(pref: Pref) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(pref))
   } catch {
-    // Private mode: the card simply comes back next visit.
+    // Private browsing mode: card falls back to appearing next visit.
   }
 }
 
 /**
- * A quiet, dismissible support card in the bottom-right corner. It never
- * blocks the page or takes focus, appears once per snooze window, and stays
- * away for good after "Don't show again".
+ * Quiet, dismissible bottom-right support card. Appears after 25s dwell or 8s
+ * after engagement, offers both GitHub Sponsors and Ko-fi alongside the app
+ * version, snoozes for 7 days on "Maybe later", 30 days after clicking a
+ * support link, and stays permanently hidden on "Don't show again".
  */
 export function SupportCard() {
   const [visible, setVisible] = useState(false)
@@ -76,24 +80,59 @@ export function SupportCard() {
 
   return (
     <aside className="support-card" aria-label="Support RoleSpec OS">
-      <p className="support-card-title">Enjoying RoleSpec OS?</p>
-      <p className="support-card-copy">
-        It is free for personal use and built by one person. If it helped your search, you can chip in. Nothing is locked behind it.
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <Heart className="h-3.5 w-3.5 text-brand-400" aria-hidden="true" />
+          Enjoying RoleSpec OS?
+        </p>
+        <span className="font-mono text-[11px] text-muted-foreground">v{version}</span>
+      </div>
+
+      <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+        Free for personal use and built independently. If it helped your search, you can chip in.
+        Nothing is locked behind it.
       </p>
-      <div className="support-card-links">
-        <a className="support-card-link" href={SPONSORS_URL} target="_blank" rel="noreferrer" onClick={() => snooze(SNOOZE_DAYS.supported)}>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <a
+          href={SPONSORS_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => snooze(SNOOZE_DAYS.supported)}
+          className={cn(
+            buttonVariants({ variant: "default", size: "sm" }),
+            "min-h-11 w-full text-xs",
+          )}
+        >
           GitHub Sponsors
         </a>
-        <a className="support-card-link" href={KOFI_URL} target="_blank" rel="noreferrer" onClick={() => snooze(SNOOZE_DAYS.supported)}>
+        <a
+          href={KOFI_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => snooze(SNOOZE_DAYS.supported)}
+          className={cn(
+            buttonVariants({ variant: "outline", size: "sm" }),
+            "min-h-11 w-full text-xs",
+          )}
+        >
           Ko-fi
         </a>
       </div>
-      <div className="support-card-foot">
-        <span>v{version}</span>
-        <button type="button" className="support-card-btn" onClick={() => snooze(SNOOZE_DAYS.later)}>
+
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
+        <button
+          type="button"
+          onClick={() => snooze(SNOOZE_DAYS.later)}
+          className="inline-flex min-h-11 items-center rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Maybe later
         </button>
-        <button type="button" className="support-card-btn" onClick={() => close({ never: true })}>
+        <button
+          type="button"
+          onClick={() => close({ never: true })}
+          className="inline-flex min-h-11 items-center rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Don&apos;t show again
         </button>
       </div>

@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from "react"
-import { LogoMarkIcon, MenuIcon, XIcon, DownloadIcon, SunIcon, MoonIcon } from "./icons"
+import { Download, ExternalLink, Heart, Menu, Moon, Sun, X } from "lucide-react"
+import { version } from "../../../package.json"
+import { LogoMark } from "@/features/marketing/components/logo-mark"
+import { buttonVariants } from "@/shared/ui/button"
+import { cn } from "@/shared/lib/utils"
 
 interface ShowcaseNavProps {
   isReducedMotion: boolean
@@ -8,139 +12,272 @@ interface ShowcaseNavProps {
   onToggleTheme: () => void
 }
 
-const LINKS = [
-  { href: "#pipeline", label: "Live demo" },
-  { href: "#workflows", label: "How it works" },
+const NAV_LINKS = [
+  { href: "#pipeline", label: "Interactive demo" },
   { href: "#features", label: "Features" },
-  { href: "#beyond", label: "Clients" },
   { href: "#models", label: "AI models" },
-  { href: "#quickstart", label: "Download" },
-]
+  { href: "#faq", label: "FAQ" },
+] as const
 
-export function ShowcaseNav({ isReducedMotion, onToggleMotion, theme, onToggleTheme }: ShowcaseNavProps) {
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const wasOpen = useRef(false)
+const RELEASES_URL = "https://github.com/Ry0x7/rolespec-os/releases/latest"
+const SPONSORS_URL = "https://github.com/sponsors/Ry0x7"
+const KOFI_URL = "https://ko-fi.com/ry0x7"
+
+/**
+ * Slim, uncluttered top navigation bar: brand mark, 4 core links, a quiet
+ * Support popover (GitHub Sponsors + Ko-fi), theme switcher, and one primary
+ * Download CTA. Secondary links and motion controls live in the footer and
+ * mobile drawer so desktop never crowds or wraps.
+ */
+export function ShowcaseNav({
+  isReducedMotion,
+  onToggleMotion,
+  theme,
+  onToggleTheme,
+}: ShowcaseNavProps) {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const supportRef = useRef<HTMLDivElement>(null)
+  const wasMobileOpen = useRef(false)
 
   useEffect(() => {
-    if (!open) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false)
+    if (!mobileOpen && !supportOpen) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileOpen(false)
+        setSupportOpen(false)
+      }
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (supportOpen && supportRef.current && !supportRef.current.contains(event.target as Node)) {
+        setSupportOpen(false)
+      }
     }
     document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
-  }, [open])
+    document.addEventListener("mousedown", onPointerDown)
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      document.removeEventListener("mousedown", onPointerDown)
+    }
+  }, [mobileOpen, supportOpen])
 
   useEffect(() => {
-    if (!open && wasOpen.current) triggerRef.current?.focus()
-    wasOpen.current = open
-  }, [open])
+    if (!mobileOpen && wasMobileOpen.current) {
+      menuTriggerRef.current?.focus()
+    }
+    wasMobileOpen.current = mobileOpen
+  }, [mobileOpen])
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b" style={{ background: "var(--nav-bg)", borderColor: "var(--border-soft)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}>
-      <div className="mx-auto flex h-12 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
-        <a href="#" className="flex min-h-11 shrink-0 items-center gap-2" aria-label="RoleSpec OS home" style={{ color: "var(--text)" }}>
-          <LogoMarkIcon className="h-6 w-6" />
+    <header
+      className="sticky top-0 z-50 w-full border-b border-border/80"
+      style={{
+        background: "var(--nav-bg)",
+        backdropFilter: "blur(12px)",
+        WebkitBackdropFilter: "blur(12px)",
+      }}
+    >
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <a
+          href="#"
+          aria-label="RoleSpec OS home"
+          className="flex min-h-10 shrink-0 items-center gap-2.5 rounded-lg text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <LogoMark className="h-6 w-6" />
           <span className="text-sm font-semibold tracking-tight">RoleSpec OS</span>
         </a>
 
-        <nav aria-label="Main" className="hidden items-center gap-5 text-sm md:flex lg:gap-7" style={{ color: "var(--text-2)" }}>
-          {LINKS.map((l) => (
-            // "Live demo" waits for lg: at md the row has no spare width, and a
-            // wider system font pushed the Download button off-screen.
-            <a key={l.href} href={l.href} className={`opacity-80 transition-opacity hover:opacity-100${l.href === "#pipeline" ? " hidden lg:inline" : ""}`}>{l.label}</a>
+        <nav aria-label="Main" className="hidden items-center gap-7 md:flex">
+          {NAV_LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-1 py-0.5"
+            >
+              {link.label}
+            </a>
           ))}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div ref={supportRef} className="relative hidden sm:block">
+            <button
+              type="button"
+              onClick={() => setSupportOpen((prev) => !prev)}
+              aria-expanded={supportOpen}
+              aria-haspopup="menu"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "gap-1.5 text-xs text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Support</span>
+            </button>
+
+            {supportOpen ? (
+              <div
+                role="menu"
+                aria-label="Support RoleSpec OS"
+                className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-border bg-card p-3 shadow-lg"
+              >
+                <p className="text-xs font-semibold text-foreground">Support RoleSpec OS</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Free for personal use and built independently. Nothing is behind a paywall.
+                </p>
+                <div className="mt-3 flex flex-col gap-1.5">
+                  <a
+                    role="menuitem"
+                    href={SPONSORS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setSupportOpen(false)}
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "sm" }),
+                      "w-full justify-between text-xs",
+                    )}
+                  >
+                    <span>GitHub Sponsors</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  </a>
+                  <a
+                    role="menuitem"
+                    href={KOFI_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setSupportOpen(false)}
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "sm" }),
+                      "w-full justify-between text-xs",
+                    )}
+                  >
+                    <span>Support on Ko-fi</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  </a>
+                </div>
+                <p className="mt-2.5 border-t border-border pt-2 font-mono text-[11px] text-muted-foreground">
+                  RoleSpec OS v{version}
+                </p>
+              </div>
+            ) : null}
+          </div>
+
           <button
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === "dark" ? "Switch to light appearance" : "Switch to dark appearance"}
             aria-pressed={theme === "dark"}
-            title={theme === "dark" ? "Light appearance" : "Dark appearance"}
-            className="hidden h-9 w-9 items-center justify-center rounded-full transition-opacity hover:opacity-70 sm:inline-flex"
-            style={{ color: "var(--text-2)" }}
+            title={theme === "dark" ? "Switch to light appearance" : "Switch to dark appearance"}
+            className="hidden h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
           >
-            {theme === "dark" ? <SunIcon className="h-5 w-5" /> : <MoonIcon className="h-5 w-5" />}
-          </button>
-          <button
-            type="button"
-            onClick={onToggleMotion}
-            aria-label={isReducedMotion ? "Reduced motion active. Click to enable full animations." : "Full motion active. Click to reduce animations."}
-            aria-pressed={isReducedMotion}
-            className="hidden rounded-full px-3 py-1.5 text-xs font-medium transition-colors sm:block"
-            style={{ color: "var(--text-2)" }}
-          >
-            Motion: {isReducedMotion ? "reduced" : "full"}
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
 
           <a
-            href="https://ko-fi.com/ry0x7"
+            href={RELEASES_URL}
             target="_blank"
             rel="noreferrer"
-            // From lg only: at 768px the nav row has no room left and the page
-            // scrolled sideways. The footer and mobile menu carry it below that.
-            className="hidden text-sm opacity-80 transition-opacity hover:opacity-100 lg:inline"
-            style={{ color: "var(--text-2)" }}
+            className={cn(
+              buttonVariants({ variant: "default", size: "sm" }),
+              "h-9 shrink-0 gap-1.5 max-sm:min-h-9 max-sm:px-3",
+            )}
           >
-            Support
-          </a>
-
-          <a
-            href="https://github.com/Ry0x7/rolespec-os/releases/latest"
-            target="_blank"
-            rel="noreferrer"
-            className="btn-primary !px-4 !py-1.5 !text-sm"
-          >
-            <DownloadIcon className="h-4 w-4" />
-            Download
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Download</span>
           </a>
 
           <button
-            ref={triggerRef}
+            ref={menuTriggerRef}
             type="button"
-            aria-label={open ? "Close menu" : "Open menu"}
-            aria-expanded={open}
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
             aria-controls="showcase-mobile-menu"
-            onClick={() => setOpen((v) => !v)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full md:hidden"
-            style={{ color: "var(--text)" }}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
           >
-            {open ? <XIcon className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
-      {open && (
-        <nav id="showcase-mobile-menu" aria-label="Mobile" className="border-t md:hidden" style={{ borderColor: "var(--border-soft)", background: "var(--background)" }}>
-          <ul className="mx-auto w-full max-w-5xl px-4 py-2 sm:px-6">
-            {LINKS.map((l) => (
-              <li key={l.href}>
-                <a href={l.href} onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>{l.label}</a>
+      {mobileOpen ? (
+        <nav
+          id="showcase-mobile-menu"
+          aria-label="Mobile"
+          className="border-t border-border bg-background md:hidden"
+        >
+          <ul className="mx-auto w-full max-w-6xl space-y-1 px-4 py-3 sm:px-6">
+            {NAV_LINKS.map((link) => (
+              <li key={link.href}>
+                <a
+                  href={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  {link.label}
+                </a>
               </li>
             ))}
-            <li>
-              <a href="https://github.com/sponsors/Ry0x7" target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>GitHub Sponsors</a>
+            <li className="border-t border-border pt-2">
+              <a
+                href={SPONSORS_URL}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setMobileOpen(false)}
+                className="flex min-h-11 items-center justify-between rounded-lg px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <span>GitHub Sponsors</span>
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
             </li>
             <li>
-              <a href="https://ko-fi.com/ry0x7" target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>Support on Ko-fi</a>
+              <a
+                href={KOFI_URL}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setMobileOpen(false)}
+                className="flex min-h-11 items-center justify-between rounded-lg px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <span>Support on Ko-fi</span>
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
             </li>
-            <li>
-              <button type="button" onClick={onToggleTheme} className="flex min-h-11 w-full items-center justify-between text-base" style={{ color: "var(--text)" }}>
+            <li className="border-t border-border pt-2">
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="flex min-h-11 w-full items-center justify-between rounded-lg px-2 text-sm text-foreground hover:bg-muted"
+              >
                 <span>Dark appearance</span>
-                <span className="rounded-full px-2.5 py-0.5 text-xs" style={{ background: "var(--surface)", color: "var(--text-2)" }}>{theme === "dark" ? "On" : "Off"}</span>
+                <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                  {theme === "dark" ? "On" : "Off"}
+                </span>
               </button>
             </li>
             <li>
-              <button type="button" onClick={onToggleMotion} className="flex min-h-11 w-full items-center justify-between text-base" style={{ color: "var(--text)" }}>
+              <button
+                type="button"
+                onClick={onToggleMotion}
+                className="flex min-h-11 w-full items-center justify-between rounded-lg px-2 text-sm text-foreground hover:bg-muted"
+              >
                 <span>Reduce motion</span>
-                <span className="rounded-full px-2.5 py-0.5 text-xs" style={{ background: "var(--surface)", color: "var(--text-2)" }}>{isReducedMotion ? "On" : "Off"}</span>
+                <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                  {isReducedMotion ? "On" : "Off"}
+                </span>
               </button>
             </li>
           </ul>
         </nav>
-      )}
+      ) : null}
     </header>
   )
 }

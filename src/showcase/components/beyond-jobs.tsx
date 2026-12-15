@@ -1,24 +1,112 @@
 import React, { useState } from "react"
-import { motion } from "framer-motion"
+import { AlertTriangle, Check, Handshake, ShieldCheck, SlidersHorizontal } from "lucide-react"
+import { Badge } from "@/shared/ui/badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card"
+import { SegmentedControl } from "@/shared/ui/segmented-control"
+import { cn } from "@/shared/lib/utils"
 
-import { SpotlightCard } from "./depth"
-import { CheckIcon } from "./icons"
-
-/**
- * The work RoleSpec handles besides employee job applications: finding
- * clients, a preparation mode with no review stops, and career paths well
- * beyond tech. Each card is a small live mock, not an illustration.
- */
-
-const LEADS = [
-  { title: "Virtual assistant for inbox and calendar", source: "Freelancer.com", meta: "Hourly · $8–12 USD · 3 h ago", band: "Strong fit", score: 82, tone: "success" },
-  { title: "Part-time executive assistant", source: "Remotive", meta: "Part time · Remote · 2 d ago", band: "Good fit", score: 54, tone: "link" },
-  { title: "Data entry, start today", source: "Hiring post", meta: "Asks for a starter-kit fee", band: "Check first", score: 18, tone: "warning" },
-] as const
-
-const SEARCHES = ["Upwork", "OnlineJobs.ph", "LinkedIn posts", "Reddit r/forhire", "Maps near you"]
-
+type ServiceFilter = "va" | "automation" | "design"
 type Mode = "MANUAL" | "AGENT_ASSISTED" | "AUTONOMOUS"
+type CareerCategory = "all" | "office" | "services" | "licensed"
+
+const SERVICE_LEADS: Record<
+  ServiceFilter,
+  Array<{
+    title: string
+    source: string
+    meta: string
+    band: string
+    score: number
+    tone: "success" | "info" | "warning"
+  }>
+> = {
+  va: [
+    {
+      title: "Virtual assistant for inbox and calendar",
+      source: "Freelancer.com",
+      meta: "Hourly · $18-$26 USD · 3h ago",
+      band: "Strong lead",
+      score: 94,
+      tone: "success",
+    },
+    {
+      title: "Part-time executive assistant",
+      source: "Remotive",
+      meta: "Part time · Remote · 1d ago",
+      band: "Worth a pitch",
+      score: 76,
+      tone: "info",
+    },
+    {
+      title: "Data entry, start today",
+      source: "Hiring post",
+      meta: "Asks for a starter-kit fee",
+      band: "Check first",
+      score: 18,
+      tone: "warning",
+    },
+  ],
+  automation: [
+    {
+      title: "n8n lead enrichment & CRM sync workflow",
+      source: "Upwork search",
+      meta: "Fixed · $1,200 USD · 4h ago",
+      band: "Strong lead",
+      score: 92,
+      tone: "success",
+    },
+    {
+      title: "AI support ticket triage automation",
+      source: "OnlineJobs.ph",
+      meta: "Retainer · Remote · 1d ago",
+      band: "Worth a pitch",
+      score: 81,
+      tone: "info",
+    },
+    {
+      title: "Crypto bot setup via Telegram",
+      source: "Hiring post",
+      meta: "Off-platform escrow deposit asked",
+      band: "Check first",
+      score: 14,
+      tone: "warning",
+    },
+  ],
+  design: [
+    {
+      title: "SaaS landing page redesign in Figma",
+      source: "Freelancer.com",
+      meta: "Fixed · $1,800 USD · 6h ago",
+      band: "Strong lead",
+      score: 91,
+      tone: "success",
+    },
+    {
+      title: "Brand kit & pitch deck refresh",
+      source: "Reddit r/forhire",
+      meta: "Project · Remote · 2d ago",
+      band: "Worth a pitch",
+      score: 79,
+      tone: "info",
+    },
+    {
+      title: "Unpaid spec contest for full app",
+      source: "Hiring post",
+      meta: "No budget listed · spec work",
+      band: "Check first",
+      score: 21,
+      tone: "warning",
+    },
+  ],
+}
+
+const MARKETPLACE_LINKS = [
+  "Upwork",
+  "OnlineJobs.ph",
+  "LinkedIn posts",
+  "Reddit r/forhire",
+  "Maps near you",
+]
 
 const MODES: Array<{ value: Mode; label: string }> = [
   { value: "MANUAL", label: "Manual" },
@@ -26,163 +114,280 @@ const MODES: Array<{ value: Mode; label: string }> = [
   { value: "AUTONOMOUS", label: "Full AI" },
 ]
 
-const REVIEW_STATE: Record<Mode, { label: string; note: string; tone: "muted" | "warning" | "success" }> = {
-  MANUAL: { label: "Your step", note: "You complete each step yourself.", tone: "muted" },
-  AGENT_ASSISTED: { label: "Waiting for you", note: "The agent stops here for your approval.", tone: "warning" },
-  AUTONOMOUS: { label: "Approved by policy", note: "Runs straight through. Questions only you can answer stop the run instead of being guessed.", tone: "success" },
+const REVIEW_STATE: Record<
+  Mode,
+  { label: string; note: string; variant: "neutral" | "warning" | "success" }
+> = {
+  MANUAL: {
+    label: "Your step",
+    note: "You complete each step yourself while RoleSpec tracks fit and drafts.",
+    variant: "neutral",
+  },
+  AGENT_ASSISTED: {
+    label: "Waiting for you",
+    note: "The agent stops here and waits for your explicit approval before staging.",
+    variant: "warning",
+  },
+  AUTONOMOUS: {
+    label: "Approved by policy",
+    note: "Runs end to end without review stops. Questions only you can answer pause the run instead of being guessed.",
+    variant: "success",
+  },
 }
 
-const FAMILIES = [
-  "Engineering", "Data", "Product", "Design", "Marketing", "Operations", "People", "Sales", "Security", "Writing",
-  "Admin & virtual support", "AI & automation", "Finance & bookkeeping", "Education", "Healthcare",
-  "Hospitality & retail", "Logistics", "Skilled trades",
+const CAREER_FIELDS: Array<{
+  name: string
+  category: Exclude<CareerCategory, "all">
+  licensed?: boolean
+}> = [
+  { name: "Engineering", category: "office" },
+  { name: "Data & analytics", category: "office" },
+  { name: "Product", category: "office" },
+  { name: "Design", category: "office" },
+  { name: "AI & automation", category: "office" },
+  { name: "Security", category: "office" },
+  { name: "Marketing", category: "office" },
+  { name: "Finance & bookkeeping", category: "office" },
+  { name: "Admin & virtual support", category: "services" },
+  { name: "Operations", category: "services" },
+  { name: "Sales", category: "services" },
+  { name: "People & HR", category: "services" },
+  { name: "Writing & content", category: "services" },
+  { name: "Hospitality & retail", category: "services" },
+  { name: "Logistics", category: "services" },
+  { name: "Registered nurse", category: "licensed", licensed: true },
+  { name: "Electrician", category: "licensed", licensed: true },
+  { name: "Teacher", category: "licensed", licensed: true },
+  { name: "Accountant (CPA)", category: "licensed", licensed: true },
+  { name: "Delivery driver", category: "licensed", licensed: true },
 ]
 
-const LICENSED = ["Registered nurse", "Electrician", "Teacher", "Accountant", "Delivery driver"]
-
-function ClientsMock() {
-  return (
-    <div className="bj-mock" aria-hidden="true">
-      <div className="bj-mock-bar">
-        <span className="bj-field">Virtual assistant</span>
-        <span className="bj-field bj-field--muted">Remote</span>
-        <span className="bj-cta">Find clients</span>
-      </div>
-      <ul className="bj-leads">
-        {LEADS.map((lead) => (
-          <li key={lead.title} className="bj-lead">
-            <span className={`bj-score bj-score--${lead.tone}`}>{lead.score}</span>
-            <span className="bj-lead-copy">
-              <strong>{lead.title}</strong>
-              <small>
-                {lead.source} · {lead.meta}
-              </small>
-            </span>
-            <span className={`fm-chip fm-chip--${lead.tone}`}>{lead.band}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="bj-searches">
-        {SEARCHES.map((label) => (
-          <span key={label} className="bj-search">
-            {label}
-          </span>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function ModesMock() {
+export function BeyondJobs() {
+  const [service, setService] = useState<ServiceFilter>("va")
   const [mode, setMode] = useState<Mode>("AUTONOMOUS")
+  const [careerFilter, setCareerFilter] = useState<CareerCategory>("all")
+
   const review = REVIEW_STATE[mode]
   const steps = ["Research", "Tailor", "Validate", "Review", "Stage package"]
+  const visibleFields =
+    careerFilter === "all"
+      ? CAREER_FIELDS
+      : CAREER_FIELDS.filter((item) => item.category === careerFilter)
 
   return (
-    <div className="bj-mock">
-      <div className="bj-modes" role="group" aria-label="Preparation mode">
-        {MODES.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={mode === option.value}
-            onClick={() => setMode(option.value)}
-            className="bj-mode"
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      <ol className="bj-steps">
-        {steps.map((step) => {
-          const isReview = step === "Review"
-          const done = mode !== "MANUAL" && (!isReview || mode === "AUTONOMOUS") && !(mode === "AGENT_ASSISTED" && step === "Stage package")
-          return (
-            <li key={step} className="bj-step">
-              <span className={`bj-step-dot ${done ? "is-done" : ""}`}>{done && <CheckIcon />}</span>
-              <span>{step}</span>
-              {isReview && <span className={`fm-chip fm-chip--${review.tone === "muted" ? "link" : review.tone}`}>{review.label}</span>}
-            </li>
-          )
-        })}
-      </ol>
-      <p className="bj-note" aria-live="polite">
-        {review.note}
-      </p>
-    </div>
-  )
-}
-
-export function BeyondJobs() {
-  return (
-    <section id="beyond" aria-labelledby="beyond-heading" className="mx-auto w-full max-w-5xl scroll-mt-20 px-4 py-16 sm:px-6">
-      <div className="mb-10 max-w-2xl">
-        <h2 id="beyond-heading" className="text-balance text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
-          Not only job applications.
+    <section
+      id="beyond"
+      aria-labelledby="beyond-heading"
+      className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6"
+    >
+      <div className="max-w-2xl">
+        <Badge variant="neutral" size="md" className="mb-3">
+          Jobs, clients &amp; every field
+        </Badge>
+        <h2
+          id="beyond-heading"
+          className="text-balance text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl"
+        >
+          Not only tech job applications.
         </h2>
-        <p className="mt-3 text-pretty text-base sm:text-lg" style={{ color: "var(--text-2)" }}>
-          Find clients for freelance work, let the agent run a preparation end to end, and plan a path in
-          any field, remote or on site.
+        <p className="mt-3 text-pretty text-base leading-relaxed text-muted-foreground">
+          Find freelance clients with deterministic scam screening, choose how much the agent
+          prepares, and evaluate readiness across 48 roles in 18 fields.
         </p>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-80px" }}
-        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-        className="bento"
-      >
-        <SpotlightCard as="article" className="bento-cell bento-cell--wide">
-          <div className="bento-copy">
-            <p className="bento-kicker">Find clients</p>
-            <h3>Clients for virtual assistants, automation builders and freelancers.</h3>
-            <p>
-              Public client posts scored for fit, freshness and scam signals, plus ready-made searches on the
-              marketplaces and social posts where clients hire. Save a lead and draft the proposal from your
-              own profile.
-            </p>
-          </div>
-          <ClientsMock />
-        </SpotlightCard>
-
-        <SpotlightCard as="article" className="bento-cell">
-          <div className="bento-copy">
-            <p className="bento-kicker">Full AI mode</p>
-            <h3>No review stops.</h3>
-            <p>Pick a mode to see what changes. Nothing is ever submitted for you.</p>
-          </div>
-          <ModesMock />
-        </SpotlightCard>
-
-        <SpotlightCard as="article" className="bento-cell bento-cell--full">
-          <div className="bento-copy bento-copy--row">
-            <div>
-              <p className="bento-kicker">Every career path</p>
-              <h3>48 roles in 18 fields, from office to trades.</h3>
+      <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Find Clients card */}
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Handshake className="h-4 w-4 text-brand-400" aria-hidden="true" />
+                <CardTitle className="text-base">Find clients for freelance &amp; service work</CardTitle>
+              </div>
+              <CardDescription>
+                Public client posts scored for fit, freshness, and scam signals, paired with
+                ready-made marketplace and local searches.
+              </CardDescription>
             </div>
-            <p>
-              Readiness is checked against each role&rsquo;s real requirements. Licensed roles ask for the
-              credential before they count as a match.
+            <SegmentedControl
+              value={service}
+              onChange={setService}
+              label="Client service category"
+              size="sm"
+              options={[
+                { value: "va", label: "Virtual assistant" },
+                { value: "automation", label: "AI automation" },
+                { value: "design", label: "Design" },
+              ]}
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-3">
+            <ul className="space-y-2">
+              {SERVICE_LEADS[service].map((lead) => (
+                <li
+                  key={lead.title}
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5",
+                    lead.tone === "warning"
+                      ? "border-amber-500/40 bg-amber-500/5"
+                      : "border-border bg-background/70",
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={cn(
+                        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold tabular-nums",
+                        lead.tone === "success"
+                          ? "bg-green-500/12 text-green-600 dark:text-green-400"
+                          : lead.tone === "info"
+                            ? "bg-blue-500/12 text-blue-600 dark:text-blue-400"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+                      )}
+                    >
+                      {lead.score}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-foreground">{lead.title}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {lead.source} · {lead.meta}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant={lead.tone} size="sm" className="shrink-0">
+                    {lead.tone === "warning" ? (
+                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                    ) : null}
+                    {lead.band}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="mr-1 text-[11px] text-muted-foreground">Built-in searches:</span>
+              {MARKETPLACE_LINKS.map((label) => (
+                <Badge key={label} variant="outline" size="sm">
+                  {label}
+                </Badge>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Preparation modes card */}
+        <Card className="lg:col-span-5">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-brand-400" aria-hidden="true" />
+              <CardTitle className="text-base">Preparation modes</CardTitle>
+            </div>
+            <CardDescription>
+              Switch between Manual, Agent-assisted, and Full AI at any time. Final submit always
+              stays yours.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <SegmentedControl
+              value={mode}
+              onChange={setMode}
+              options={MODES}
+              label="Preparation mode"
+              size="sm"
+            />
+
+            <ol className="space-y-2">
+              {steps.map((step) => {
+                const isReview = step === "Review"
+                const done =
+                  mode !== "MANUAL" &&
+                  (!isReview || mode === "AUTONOMOUS") &&
+                  !(mode === "AGENT_ASSISTED" && step === "Stage package")
+
+                return (
+                  <li
+                    key={step}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3 py-2 text-xs"
+                  >
+                    <span className="flex items-center gap-2.5 font-medium text-foreground">
+                      <span
+                        className={cn(
+                          "inline-flex h-4 w-4 items-center justify-center rounded-full border",
+                          done
+                            ? "border-green-500/40 bg-green-500/15 text-green-600 dark:text-green-400"
+                            : "border-border bg-muted text-transparent",
+                        )}
+                      >
+                        {done ? <Check className="h-2.5 w-2.5" aria-hidden="true" /> : null}
+                      </span>
+                      {step}
+                    </span>
+                    {isReview ? (
+                      <Badge variant={review.variant} size="sm">
+                        {review.label}
+                      </Badge>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ol>
+
+            <p className="text-xs leading-relaxed text-muted-foreground" aria-live="polite">
+              {review.note}
             </p>
-          </div>
-          <ul className="bj-families" aria-label="Career fields">
-            {FAMILIES.map((family) => (
-              <li key={family} className="bj-family">
-                {family}
-              </li>
-            ))}
-          </ul>
-          <ul className="bj-families bj-families--licensed" aria-label="Roles that need a licence">
-            {LICENSED.map((role) => (
-              <li key={role} className="bj-family bj-family--licensed">
-                {role}
-                <span>licence</span>
-              </li>
-            ))}
-          </ul>
-        </SpotlightCard>
-      </motion.div>
+          </CardContent>
+        </Card>
+
+        {/* Full-width career catalogue card */}
+        <Card className="lg:col-span-12">
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-4">
+            <div className="max-w-xl space-y-1">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-brand-400" aria-hidden="true" />
+                <CardTitle className="text-base">
+                  48 roles in 18 fields, from office to licensed trades
+                </CardTitle>
+              </div>
+              <CardDescription>
+                Readiness checks real role requirements. Licensed roles verify credentials before
+                marking a match.
+              </CardDescription>
+            </div>
+
+            <SegmentedControl
+              value={careerFilter}
+              onChange={setCareerFilter}
+              label="Filter career fields"
+              size="sm"
+              options={[
+                { value: "all", label: "All" },
+                { value: "office", label: "Office & tech" },
+                { value: "services", label: "Services & ops" },
+                { value: "licensed", label: "Licensed" },
+              ]}
+            />
+          </CardHeader>
+
+          <CardContent>
+            <ul aria-label="Career fields" className="flex flex-wrap gap-2">
+              {visibleFields.map((field) => (
+                <li key={field.name}>
+                  <Badge variant={field.licensed ? "brand" : "neutral"} size="md">
+                    {field.name}
+                    {field.licensed ? (
+                      <span className="ml-1 rounded bg-brand-500/15 px-1 text-[10px] uppercase">
+                        licence
+                      </span>
+                    ) : null}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
     </section>
   )
 }
