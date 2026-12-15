@@ -92,6 +92,12 @@ export const SCENARIOS: Scenario[] = [
  *            question). Only set under the "policy" gate.
  */
 export function gateSpeedFactor(gate: GateKind, open: boolean, stalled: boolean): number {
-  // TODO(human): decide how leads behave inside the Review gate.
-  return 1
+  if (gate === "policy") {
+    // Approved by policy: a touch faster than the open stream. A question only
+    // the user can answer freezes the lead (exactly 0 starts the scene's stall timer).
+    return stalled ? 0 : 1.15
+  }
+  // Agent-assisted: leads bunch up at the closed gate and burst through when
+  // approved. Never 0, so a lead still creeps on if the window passes.
+  return open ? 1.8 : 0.03
 }
