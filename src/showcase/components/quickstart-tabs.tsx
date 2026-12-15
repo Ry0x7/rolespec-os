@@ -1,13 +1,21 @@
-import { version } from "../../../package.json"
 import React, { useRef, useState } from "react"
-import { DownloadIcon, CopyIcon, CheckIcon } from "./icons"
+import { Check, Container, Copy, Download, Monitor, Terminal } from "lucide-react"
+import { version } from "../../../package.json"
+import { Badge } from "@/shared/ui/badge"
+import { Button, buttonVariants } from "@/shared/ui/button"
+import { Card, CardContent } from "@/shared/ui/card"
+import { cn } from "@/shared/lib/utils"
 
 type TabKey = "desktop" | "docker" | "node"
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "desktop", label: "Windows desktop" },
-  { key: "docker", label: "Docker Compose" },
-  { key: "node", label: "Source / Node.js" },
+const TABS: Array<{
+  key: TabKey
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}> = [
+  { key: "desktop", label: "Windows desktop", icon: Monitor },
+  { key: "docker", label: "Docker Compose", icon: Container },
+  { key: "node", label: "Source / Node.js", icon: Terminal },
 ]
 
 const COMMANDS: Record<Exclude<TabKey, "desktop">, string> = {
@@ -37,14 +45,14 @@ async function copyText(text: string): Promise<boolean> {
     return true
   } catch {
     try {
-      const ta = document.createElement("textarea")
-      ta.value = text
-      ta.style.position = "fixed"
-      ta.style.opacity = "0"
-      document.body.appendChild(ta)
-      ta.select()
+      const textarea = document.createElement("textarea")
+      textarea.value = text
+      textarea.style.position = "fixed"
+      textarea.style.opacity = "0"
+      document.body.appendChild(textarea)
+      textarea.select()
       const ok = document.execCommand("copy")
-      ta.remove()
+      textarea.remove()
       return ok
     } catch {
       return false
@@ -63,106 +71,220 @@ export function QuickstartTabs() {
     setCopyFailed(!ok)
     if (ok) {
       setCopiedKey(key)
-      setTimeout(() => setCopiedKey(null), 2000)
+      window.setTimeout(() => setCopiedKey(null), 2000)
     }
   }
 
-  function onTabKeyDown(e: React.KeyboardEvent, index: number) {
+  function onTabKeyDown(event: React.KeyboardEvent, index: number) {
     let next: number | null = null
-    if (e.key === "ArrowRight") next = (index + 1) % TABS.length
-    else if (e.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length
-    else if (e.key === "Home") next = 0
-    else if (e.key === "End") next = TABS.length - 1
+    if (event.key === "ArrowRight") next = (index + 1) % TABS.length
+    else if (event.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length
+    else if (event.key === "Home") next = 0
+    else if (event.key === "End") next = TABS.length - 1
     if (next !== null) {
-      e.preventDefault()
+      event.preventDefault()
       setActiveTab(TABS[next].key)
       tabRefs.current[next]?.focus()
     }
   }
 
   return (
-    <section id="quickstart" aria-labelledby="quickstart-heading" className="scroll-mt-20 py-16" style={{ background: "var(--surface)" }}>
-      <div className="mx-auto w-full max-w-4xl px-4 sm:px-6">
-        <div className="mb-10 text-center">
-          <h2 id="quickstart-heading" className="text-balance text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
-            Get RoleSpec OS
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-pretty text-base" style={{ color: "var(--text-2)" }}>
-            The desktop app, a Docker container, or the source — your call.
-          </p>
-        </div>
+    <section
+      id="quickstart"
+      aria-labelledby="quickstart-heading"
+      className="mx-auto w-full max-w-4xl scroll-mt-20 px-4 py-20 sm:px-6"
+    >
+      <div className="text-center">
+        <Badge variant="brand" size="md" className="mb-3">
+          Get started
+        </Badge>
+        <h2
+          id="quickstart-heading"
+          className="text-balance text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl"
+        >
+          Install RoleSpec OS
+        </h2>
+        <p className="mx-auto mt-3 max-w-xl text-pretty text-base text-muted-foreground">
+          Run the Windows desktop installer with a bundled database, or self-host via Docker or
+          Node.js.
+        </p>
+      </div>
 
-        <div className="mb-6 flex justify-center">
-          <div className="tab-strip tab-strip--wrap max-w-full justify-center rounded-2xl border p-1 sm:rounded-full" role="tablist" aria-label="Install methods" style={{ borderColor: "var(--border-soft)", background: "var(--background)" }}>
-            {TABS.map((tab, i) => (
+      <div className="mt-8 flex justify-center">
+        <div
+          role="tablist"
+          aria-label="Install methods"
+          className="inline-flex flex-wrap justify-center gap-1 rounded-lg border border-border bg-muted p-1"
+        >
+          {TABS.map((tab, idx) => {
+            const Icon = tab.icon
+            const selected = activeTab === tab.key
+            return (
               <button
                 key={tab.key}
-                ref={(el) => { tabRefs.current[i] = el }}
+                ref={(el) => {
+                  tabRefs.current[idx] = el
+                }}
                 type="button"
                 role="tab"
                 id={`quickstart-tab-${tab.key}`}
-                aria-selected={activeTab === tab.key}
+                aria-selected={selected}
                 aria-controls={`quickstart-panel-${tab.key}`}
-                tabIndex={activeTab === tab.key ? 0 : -1}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.key)}
-                onKeyDown={(e) => onTabKeyDown(e, i)}
-                className="tab-btn"
+                onKeyDown={(event) => onTabKeyDown(event, idx)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-10",
+                  selected
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 {tab.label}
               </button>
-            ))}
-          </div>
+            )
+          })}
         </div>
+      </div>
 
-        <div className="card p-6 sm:p-8" style={{ background: "var(--background)" }}>
+      <Card className="mt-5">
+        <CardContent>
           {activeTab === "desktop" && (
-            <div role="tabpanel" id="quickstart-panel-desktop" aria-labelledby="quickstart-tab-desktop" className="flex flex-col gap-6">
-              <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+            <div
+              role="tabpanel"
+              id="quickstart-panel-desktop"
+              aria-labelledby="quickstart-tab-desktop"
+              className="space-y-5"
+            >
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-xl font-semibold tracking-tight">RoleSpec OS for Windows <span className="text-sm font-medium" style={{ color: "var(--text-3)" }}>v{version}</span></p>
-                  <p className="mt-1 text-sm" style={{ color: "var(--text-2)" }}>Bundled database, single-owner, local-first.</p>
-                  <p className="mt-2 text-xs" style={{ color: "var(--text-3)" }}>Windows 10/11 x64 · WebView2 · Unsigned installer</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-semibold text-foreground">
+                      RoleSpec OS for Windows
+                    </h3>
+                    <Badge variant="neutral" size="sm" className="font-mono">
+                      v{version}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Bundled PostgreSQL 17, frameless desktop app, single-owner local workspace.
+                  </p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Windows 10/11 x64 · WebView2 · Unsigned installer
+                  </p>
                 </div>
-                <a href="https://github.com/Ry0x7/rolespec-os/releases/latest" target="_blank" rel="noreferrer" className="btn-primary shrink-0">
-                  <DownloadIcon className="h-5 w-5" /> Latest release
+                <a
+                  href="https://github.com/Ry0x7/rolespec-os/releases/latest"
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn(buttonVariants({ variant: "default", size: "lg" }), "shrink-0")}
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Latest release
                 </a>
               </div>
-              <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>
-                <li>Run the installer, then launch RoleSpec OS. First boot initializes the local database.</li>
-                <li>Choose your AI provider in Settings — local or cloud, your keys stay yours.</li>
+
+              <ol className="list-decimal space-y-1.5 border-t border-border pt-4 pl-5 text-sm leading-relaxed text-muted-foreground">
+                <li>
+                  Run the installer, then launch RoleSpec OS. First boot sets up your private local
+                  PostgreSQL cluster automatically.
+                </li>
+                <li>
+                  Pick your AI provider in Settings (local Ollama, CLI sign-in, or your own API
+                  key), or use every core workflow without AI.
+                </li>
               </ol>
             </div>
           )}
 
           {activeTab === "docker" && (
-            <div role="tabpanel" id="quickstart-panel-docker" aria-labelledby="quickstart-tab-docker" className="flex flex-col gap-4">
+            <div
+              role="tabpanel"
+              id="quickstart-panel-docker"
+              aria-labelledby="quickstart-tab-docker"
+              className="space-y-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm" style={{ color: "var(--text-2)" }}>App + PostgreSQL in one container</span>
-                <button type="button" onClick={() => onCopy(COMMANDS.docker, "docker")} className="link-more !text-sm">
-                  {copiedKey === "docker" ? <><CheckIcon className="h-3.5 w-3.5" /> Copied</> : <><CopyIcon className="h-3.5 w-3.5" /> Copy commands</>}
-                </button>
+                <span className="text-sm text-muted-foreground">
+                  App + PostgreSQL in one local Compose stack
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onCopy(COMMANDS.docker, "docker")}
+                >
+                  {copiedKey === "docker" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy commands
+                    </>
+                  )}
+                </Button>
               </div>
-              <pre className="code-block"><code>{COMMANDS.docker}</code></pre>
+              <pre className="code-block">
+                <code>{COMMANDS.docker}</code>
+              </pre>
             </div>
           )}
 
           {activeTab === "node" && (
-            <div role="tabpanel" id="quickstart-panel-node" aria-labelledby="quickstart-tab-node" className="flex flex-col gap-4">
+            <div
+              role="tabpanel"
+              id="quickstart-panel-node"
+              aria-labelledby="quickstart-tab-node"
+              className="space-y-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm" style={{ color: "var(--text-2)" }}>Node.js 22+ with your own PostgreSQL</span>
-                <button type="button" onClick={() => onCopy(COMMANDS.node, "node")} className="link-more !text-sm">
-                  {copiedKey === "node" ? <><CheckIcon className="h-3.5 w-3.5" /> Copied</> : <><CopyIcon className="h-3.5 w-3.5" /> Copy commands</>}
-                </button>
+                <span className="text-sm text-muted-foreground">
+                  Node.js 22+ against your own PostgreSQL instance
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onCopy(COMMANDS.node, "node")}
+                >
+                  {copiedKey === "node" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy commands
+                    </>
+                  )}
+                </Button>
               </div>
-              <pre className="code-block"><code>{COMMANDS.node}</code></pre>
+              <pre className="code-block">
+                <code>{COMMANDS.node}</code>
+              </pre>
             </div>
           )}
 
-          <p aria-live="polite" className="min-h-5 text-sm" style={{ color: copyFailed ? "#b64400" : "var(--success)" }}>
-            {copyFailed ? "Copy failed — select the commands manually." : copiedKey ? "Commands copied to clipboard." : ""}
+          <p
+            aria-live="polite"
+            className={cn(
+              "mt-3 min-h-5 text-xs font-medium",
+              copyFailed ? "text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400",
+            )}
+          >
+            {copyFailed
+              ? "Copy failed. Select the commands manually."
+              : copiedKey
+                ? "Commands copied to clipboard."
+                : ""}
           </p>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </section>
   )
 }
