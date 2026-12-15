@@ -57,6 +57,37 @@ function checkDeployable() {
   if (favicon !== iconSource) fail("favicon.svg was not copied from public/icon.svg")
 }
 
+// Search-engine and speed gates: the page has to be readable without running
+// JavaScript, and three.js must stay out of the first-load bundle.
+function checkSeo() {
+  const html = fs.readFileSync(path.join(OUT, "index.html"), "utf8")
+  if ((html.match(/<h1[\s>]/g) ?? []).length !== 1) fail("index.html must ship exactly one static <h1>")
+  for (const token of ['<link rel="canonical" href="https://rolespec.ry0x7.dev/">', 'name="robots"', 'property="og:image:width"', 'name="description"']) {
+    if (!html.includes(token)) fail(`index.html is missing ${token}`)
+  }
+  if (!html.includes('<script type="module" src="bundle.js">')) fail("bundle.js must load as a deferred module script")
+  if (/<script src="bundle\.js">/.test(html)) fail("bundle.js is still a render-blocking classic script")
+  if (!html.includes("job search")) fail("index.html copy no longer mentions 'job search'")
+  const faqCount = (html.match(/<h3>/g) ?? []).length
+  if (faqCount < 5) fail(`static FAQ looks incomplete (${faqCount} questions)`)
+
+  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
+  if (!match) fail("index.html has no JSON-LD block")
+  let graph
+  try { graph = JSON.parse(match[1])["@graph"] } catch { fail("JSON-LD does not parse") }
+  for (const type of ["SoftwareApplication", "WebSite", "FAQPage"]) {
+    if (!graph.some((node) => node["@type"] === type)) fail(`JSON-LD is missing ${type}`)
+  }
+
+  const css = fs.readFileSync(path.join(OUT, "styles.css"), "utf8")
+  if (css.includes("fonts.googleapis.com")) fail("styles.css still @imports Google Fonts (render-blocking)")
+
+  const chunkDir = path.join(OUT, "chunks")
+  const chunks = fs.existsSync(chunkDir) ? fs.readdirSync(chunkDir).filter((f) => f.endsWith(".js")) : []
+  if (!chunks.some((f) => fs.readFileSync(path.join(chunkDir, f), "utf8").includes("WebGLRenderer"))) fail("three.js is not in a lazy chunk")
+  if (fs.readFileSync(path.join(OUT, "bundle.js"), "utf8").includes("WebGLRenderer")) fail("three.js leaked into the first-load bundle")
+}
+
 function checkClasses() {
   const banned = ["h-4.5", "w-4.5", "py-0.2", "text-gradient", "glow-box", "glass-card", "shadow-[0_0_"]
   const files = readTree(SRC, [".tsx", ".css"])
@@ -160,4 +191,5 @@ if (mode === "dark") { checkDark(); console.log("SHOWCASE-DARK-OK") }
 else if (mode === "apple") { checkApple(); console.log("SHOWCASE-APPLE-OK") }
 else if (mode === "classes") { checkClasses(); console.log("SHOWCASE-CLASSES-OK") }
 else if (mode === "commands") { checkCommands(); console.log("SHOWCASE-COMMANDS-OK") }
-else { checkDeployable(); checkClasses(); checkCommands(); console.log("SHOWCASE-VERIFY-OK") }
+else if (mode === "seo") { checkSeo(); console.log("SHOWCASE-SEO-OK") }
+else { checkDeployable(); checkSeo(); checkClasses(); checkCommands(); console.log("SHOWCASE-VERIFY-OK") }
