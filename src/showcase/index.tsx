@@ -15,6 +15,7 @@ import { ScrollShowcase } from "./components/depth"
 import { HeroField } from "./components/hero-field"
 import { PipelineDemo } from "./components/pipeline-demo"
 import { Faq } from "./components/faq"
+import { SupportCard } from "./components/support-card"
 
 const RELEASES_URL = "https://github.com/Ry0x7/rolespec-os/releases/latest"
 
@@ -158,6 +159,7 @@ function ShowcaseApp() {
         </main>
 
         <ShowcaseFooter />
+        <SupportCard />
       </div>
     </MotionConfig>
   )

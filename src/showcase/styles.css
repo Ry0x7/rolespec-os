@@ -2041,6 +2041,37 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   line-height: 1.7; color: var(--text); text-align: left;
 }
 
+/* Support card: bottom-right, dismissible, never modal. */
+.support-card {
+  position: fixed; right: 1rem; bottom: 1rem; z-index: 40;
+  width: min(21rem, calc(100vw - 2rem));
+  padding: 1rem 1rem 0.5rem;
+  border: 1px solid var(--border); border-radius: 1rem;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  animation: support-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.support-card-title { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
+.support-card-copy { margin-top: 0.25rem; font-size: 0.8125rem; line-height: 1.5; color: var(--text-2); }
+.support-card-links { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+.support-card-link {
+  display: inline-flex; flex: 1; align-items: center; justify-content: center;
+  min-height: 44px; border: 1px solid var(--border); border-radius: 0.75rem;
+  font-size: 0.8125rem; font-weight: 500; color: var(--text);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.support-card-link:hover { background: var(--background); border-color: var(--text-3); }
+.support-card-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0 0.75rem; margin-top: 0.25rem; font-size: 0.75rem; color: var(--text-3);
+}
+.support-card-btn {
+  min-height: 44px; padding: 0 0.25rem; color: var(--text-2);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.support-card-btn:hover { color: var(--text); }
+@keyframes support-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
 /* Reduced motion: state changes become instant, scroll stays usable. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

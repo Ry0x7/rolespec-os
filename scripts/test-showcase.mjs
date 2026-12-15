@@ -47,8 +47,14 @@ function serve() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)))
 }
 
-async function open(browser, url, options) {
-  const context = await browser.newContext(options)
+async function open(browser, url, options = {}) {
+  // The support card appears after a short while and could cover what a test
+  // clicks, so it is switched off unless a test asks for it (supportCard: true).
+  const { supportCard, ...contextOptions } = options
+  const context = await browser.newContext(contextOptions)
+  if (!supportCard) {
+    await context.addInitScript(() => localStorage.setItem("rolespec-support-card", JSON.stringify({ never: true })))
+  }
   const page = await context.newPage()
   const errors = []
   page.on("pageerror", (err) => errors.push(err.message))
@@ -190,6 +196,33 @@ async function main() {
       check(still === "on" || still === "off", `reduced motion: pipeline scene never settled: ${still}`)
       check(errors.length === 0, `reduced motion: console errors: ${errors.join(" | ")}`)
       await context.close()
+    }
+
+    // Support card: shows ~8s after the first interaction, offers both links,
+    // snoozes for 7 days on "Maybe later", and stays away once dismissed for good.
+    {
+      const fresh = await open(browser, url, { viewport: { width: 390, height: 844 }, supportCard: true })
+      const never = await open(browser, url, { viewport: { width: 1440, height: 900 } })
+      for (const { page } of [fresh, never]) await page.mouse.wheel(0, 600)
+      const card = fresh.page.locator(".support-card")
+      await card.waitFor({ timeout: 15000 })
+      check((await card.locator("a[href='https://github.com/sponsors/Ry0x7']").count()) === 1, "support card is missing GitHub Sponsors")
+      check((await card.locator("a[href='https://ko-fi.com/ry0x7']").count()) === 1, "support card is missing Ko-fi")
+      check(/v\d+\.\d+\.\d+/.test(await card.innerText()), "support card does not show the version")
+      const box = await card.boundingBox()
+      check(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `support card overflows the 390px viewport: ${JSON.stringify(box)}`)
+      check(await fresh.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "support card causes sideways scroll")
+      for (const control of await card.locator("a, button").all()) {
+        const h = (await control.boundingBox())?.height ?? 0
+        check(h >= 44, `support card control is only ${h}px tall`)
+      }
+      check(!(await never.page.locator(".support-card").count()), "support card shows after Don't show again")
+      await card.getByRole("button", { name: "Maybe later" }).click()
+      check((await card.count()) === 0, "Maybe later does not close the card")
+      const stored = await fresh.page.evaluate(() => JSON.parse(localStorage.getItem("rolespec-support-card") ?? "{}"))
+      const days = ((stored.until ?? 0) - Date.now()) / 86_400_000
+      check(days > 6.9 && days < 7.1, `Maybe later should snooze about 7 days, got ${days.toFixed(2)}`)
+      for (const { context } of [fresh, never]) await context.close()
     }
   } finally {
     await browser.close()

@@ -119,6 +119,9 @@ export function ShowcaseNav({ isReducedMotion, onToggleMotion, theme, onToggleTh
               </li>
             ))}
             <li>
+              <a href="https://github.com/sponsors/Ry0x7" target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>GitHub Sponsors</a>
+            </li>
+            <li>
               <a href="https://ko-fi.com/ry0x7" target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className="flex min-h-11 items-center text-base" style={{ color: "var(--text)" }}>Support on Ko-fi</a>
             </li>
             <li>
