@@ -80,7 +80,7 @@ function checkSeo() {
   }
 
   const css = fs.readFileSync(path.join(OUT, "styles.css"), "utf8")
-  if (css.includes("fonts.googleapis.com")) fail("styles.css still @imports Google Fonts (render-blocking)")
+  if (/@import[^;]*fonts\.googleapis/.test(css)) fail("styles.css still @imports Google Fonts (render-blocking)")
 
   const chunkDir = path.join(OUT, "chunks")
   const chunks = fs.existsSync(chunkDir) ? fs.readdirSync(chunkDir).filter((f) => f.endsWith(".js")) : []
