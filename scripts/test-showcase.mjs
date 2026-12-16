@@ -66,13 +66,19 @@ async function open(browser, url, options = {}) {
   }
   const page = await context.newPage()
   const errors = []
+  const failedAssets = []
   page.on("pageerror", (err) => errors.push(err.message))
   page.on("console", (msg) => {
     if (msg.type() === "error" && !IGNORED.test(msg.text())) errors.push(msg.text())
   })
+  page.on("response", (res) => {
+    if (res.url().startsWith("http://127.0.0.1:") && res.status() >= 400) {
+      failedAssets.push(`${res.status()} ${res.url()}`)
+    }
+  })
   await page.goto(url, { waitUntil: "load" })
   await page.waitForSelector("#hero-heading")
-  return { context, page, errors }
+  return { context, page, errors, failedAssets }
 }
 
 async function main() {
@@ -89,7 +95,7 @@ async function main() {
     for (const viewport of VIEWPORTS) {
       for (const colorScheme of ["light", "dark"]) {
         const label = `${viewport.width}px ${colorScheme}`
-        const { context, page, errors } = await open(browser, url, { viewport, colorScheme })
+        const { context, page, errors, failedAssets } = await open(browser, url, { viewport, colorScheme })
         check(
           (await page.getAttribute("html", "data-theme")) === colorScheme,
           `${label}: theme does not follow the system`,
@@ -112,17 +118,45 @@ async function main() {
           () => document.documentElement.scrollWidth - window.innerWidth,
         )
         check(overflow <= 0, `${label}: page scrolls sideways by ${overflow}px after scroll`)
+        check(
+          failedAssets.length === 0,
+          `${label}: failed asset responses: ${failedAssets.join(" | ")}`,
+        )
         check(errors.length === 0, `${label}: console errors: ${errors.join(" | ")}`)
         await context.close()
       }
     }
 
-    // 2. Desktop end-to-end interactive product flows
+    // 2. Desktop end-to-end interactive product flows + cache-busting & scroll reveal checks
     {
-      const { context, page, errors } = await open(browser, url, {
+      const { context, page, errors, failedAssets } = await open(browser, url, {
         viewport: { width: 1440, height: 900 },
         colorScheme: "dark",
       })
+
+      // Cache-busting asset URLs in served HTML
+      const indexHtml = fs.readFileSync(path.join(OUT, "index.html"), "utf8")
+      check(
+        /href="styles\.css\?v=[a-f0-9]{10}"/.test(indexHtml),
+        "index.html missing content-hashed styles.css?v=<hash>",
+      )
+      check(
+        /src="bundle\.js\?v=[a-f0-9]{10}"/.test(indexHtml),
+        "index.html missing content-hashed bundle.js?v=<hash>",
+      )
+      check(
+        failedAssets.length === 0,
+        `desktop flow had failed asset responses: ${failedAssets.join(" | ")}`,
+      )
+
+      // Scroll progress bar starts near zero at top of page
+      const progressBar = page.getByTestId("scroll-progress-bar")
+      check((await progressBar.count()) === 1, "scroll progress bar missing under full motion")
+      const topBarBox = await progressBar.boundingBox()
+      check(
+        topBarBox !== null && topBarBox.width < 120,
+        `scroll progress bar should start near 0 width at top, got ${topBarBox?.width}`,
+      )
 
       // Slim navbar: exactly 4 core desktop links and a clean Support menu
       const desktopNavLinks = await page.locator("header nav[aria-label='Main'] a").count()
@@ -223,6 +257,66 @@ async function main() {
         "Full AI button is not pressed",
       )
 
+      // Scroll through every remaining section and verify scroll reveals settle to opacity 1 and FAQ toggles cleanly
+      for (const selector of ["#pipeline", "#features", "#beyond", "#models", "#quickstart", "#faq", "footer"]) {
+        const el = page.locator(selector)
+        const heading = el.locator("h2")
+        if ((await heading.count()) > 0) {
+          await heading.first().scrollIntoViewIfNeeded()
+        } else {
+          await el.scrollIntoViewIfNeeded()
+        }
+        const frame = el.locator(".app-window-frame")
+        if ((await frame.count()) > 0) {
+          await frame.first().scrollIntoViewIfNeeded()
+        }
+        await el.evaluate((node) => node.scrollIntoView({ block: "end" }))
+        try {
+          await page.waitForFunction(
+            (sel) => {
+              const node = document.querySelector(sel)
+              if (!node) return false
+              const targets = [
+                node,
+                ...node.querySelectorAll("h2, .showcase-card-hover, .faq-item, .app-window-frame, [style*='opacity']"),
+              ]
+              return targets.every((t) => parseFloat(getComputedStyle(t).opacity) >= 0.99)
+            },
+            selector,
+            { timeout: 1800 },
+          )
+        } catch {
+          // Fall through to report exact stuck elements
+        }
+        const stuckCount = await el.evaluate((node) => {
+          const targets = [
+            node,
+            ...node.querySelectorAll("h2, .showcase-card-hover, .faq-item, .app-window-frame, [style*='opacity']"),
+          ]
+          return targets.filter((t) => parseFloat(getComputedStyle(t).opacity) < 0.99).length
+        })
+        check(stuckCount === 0, `desktop ${selector} has ${stuckCount} element(s) stuck below opacity 1`)
+      }
+
+      // Scroll progress bar expands near full width at bottom of page
+      const bottomBarBox = await progressBar.boundingBox()
+      check(
+        bottomBarBox !== null && bottomBarBox.width > 1100,
+        `scroll progress bar should expand near full width near bottom, got ${bottomBarBox?.width}`,
+      )
+
+      // FAQ accordion opens on click and shows its answer text
+      const firstFaqBtn = page.locator("#faq .faq-item-trigger").first()
+      await firstFaqBtn.click()
+      check(
+        (await firstFaqBtn.getAttribute("aria-expanded")) === "true",
+        "FAQ button did not expand on click",
+      )
+      check(
+        await page.locator("#faq .faq-item-answer").first().isVisible(),
+        "FAQ answer did not become visible after click",
+      )
+
       // Theme toggle flips both data-theme and dark/light classes
       const beforeTheme = await page.getAttribute("html", "data-theme")
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -233,7 +327,56 @@ async function main() {
       await context.close()
     }
 
-    // 3. Reduced motion: honors preference and hides Auto-walk
+    // 2b. Mobile (390px) scroll reveal visibility sweep: zero sections/cards stuck invisible
+    {
+      const { context, page, errors } = await open(browser, url, {
+        viewport: { width: 390, height: 844 },
+        colorScheme: "dark",
+      })
+      for (const selector of ["#pipeline", "#features", "#beyond", "#models", "#quickstart", "#faq", "footer"]) {
+        const el = page.locator(selector)
+        const heading = el.locator("h2")
+        if ((await heading.count()) > 0) {
+          await heading.first().scrollIntoViewIfNeeded()
+        } else {
+          await el.scrollIntoViewIfNeeded()
+        }
+        const frame = el.locator(".app-window-frame")
+        if ((await frame.count()) > 0) {
+          await frame.first().scrollIntoViewIfNeeded()
+        }
+        await el.evaluate((node) => node.scrollIntoView({ block: "end" }))
+        try {
+          await page.waitForFunction(
+            (sel) => {
+              const node = document.querySelector(sel)
+              if (!node) return false
+              const targets = [
+                node,
+                ...node.querySelectorAll("h2, .showcase-card-hover, .faq-item, .app-window-frame, [style*='opacity']"),
+              ]
+              return targets.every((t) => parseFloat(getComputedStyle(t).opacity) >= 0.99)
+            },
+            selector,
+            { timeout: 1800 },
+          )
+        } catch {
+          // Fall through to report exact stuck elements
+        }
+        const stuckCount = await el.evaluate((node) => {
+          const targets = [
+            node,
+            ...node.querySelectorAll("h2, .showcase-card-hover, .faq-item, .app-window-frame, [style*='opacity']"),
+          ]
+          return targets.filter((t) => parseFloat(getComputedStyle(t).opacity) < 0.99).length
+        })
+        check(stuckCount === 0, `mobile 390px ${selector} has ${stuckCount} element(s) stuck below opacity 1`)
+      }
+      check(errors.length === 0, `mobile scroll sweep console errors: ${errors.join(" | ")}`)
+      await context.close()
+    }
+
+    // 3. Reduced motion: honors preference, hides scroll progress bar & Auto-walk, renders sections visible immediately
     {
       const { context, page, errors } = await open(browser, url, {
         viewport: { width: 1440, height: 900 },
@@ -244,9 +387,17 @@ async function main() {
         "reduced motion class missing on html",
       )
       check(
+        (await page.getByTestId("scroll-progress-bar").count()) === 0,
+        "scroll progress bar should be hidden under reduced motion",
+      )
+      check(
         (await page.locator("#pipeline").getByRole("button", { name: /Auto-walk/i }).count()) === 0,
         "Auto-walk button should be hidden under reduced motion",
       )
+      for (const selector of SECTIONS) {
+        const op = await page.locator(selector).evaluate((el) => getComputedStyle(el).opacity)
+        check(op === "1", `reduced motion section ${selector} should immediately have opacity 1, got ${op}`)
+      }
       check(errors.length === 0, `reduced motion console errors: ${errors.join(" | ")}`)
       await context.close()
     }
