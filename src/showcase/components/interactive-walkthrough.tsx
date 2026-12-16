@@ -88,16 +88,17 @@ const ROUTE_TO_STAGE: Record<AppRouteId, StageIndex> = {
  */
 export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: boolean }) {
   const [scenarioId, setScenarioId] = useState<ScenarioId>("roles")
-  const [stageIndex, setStageIndex] = useState<StageIndex>(0)
+  const [[stageIndex, direction], setStageState] = useState<[StageIndex, 1 | -1]>([0, 1])
   const [autoWalk, setAutoWalk] = useState(false)
   const [sessions, setSessions] = useState<Record<ScenarioId, ScenarioSession>>(initialSessions)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const prevStageRef = useRef<StageIndex>(stageIndex)
-  const direction = stageIndex >= prevStageRef.current ? 1 : -1
 
-  useEffect(() => {
-    prevStageRef.current = stageIndex
-  }, [stageIndex])
+  const setStageIndex = (next: StageIndex | ((prev: StageIndex) => StageIndex)) => {
+    setStageState(([prev]) => {
+      const resolved = typeof next === "function" ? next(prev) : next
+      return [resolved, resolved >= prev ? 1 : -1]
+    })
+  }
 
   const scenario = getScenario(scenarioId)
   const session = sessions[scenarioId]

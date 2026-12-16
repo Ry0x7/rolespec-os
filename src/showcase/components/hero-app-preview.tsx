@@ -1,5 +1,5 @@
 import React, { useState } from "react"
-import { AnimatePresence, motion } from "framer-motion"
+import { motion } from "framer-motion"
 import {
   AlertTriangle,
   ArrowRight,
@@ -138,11 +138,10 @@ export function HeroAppPreview({ isReducedMotion = false }: { isReducedMotion?: 
   const modeMeta = MODE_COPY[mode]
 
   const viewMotion = isReducedMotion
-    ? { initial: false as const, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0 } }
+    ? { initial: false as const, animate: { opacity: 1, y: 0 }, transition: { duration: 0 } }
     : {
         initial: { opacity: 0, y: 8 },
         animate: { opacity: 1, y: 0 },
-        exit: { opacity: 0, y: -6 },
         transition: { duration: 0.18, ease: EASE_OUT },
       }
 
@@ -160,9 +159,8 @@ export function HeroAppPreview({ isReducedMotion = false }: { isReducedMotion?: 
       reviewCount={staged ? 0 : 1}
       ariaLabel="Interactive RoleSpec OS Home preview"
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {route === "home" ? (
-          <motion.div key="hero-home" {...viewMotion} className="space-y-3.5">
+      {route === "home" ? (
+        <motion.div key="hero-home" {...viewMotion} className="space-y-3.5">
           {/* Header row matching dashboard/page.tsx */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -359,57 +357,54 @@ export function HeroAppPreview({ isReducedMotion = false }: { isReducedMotion?: 
             </div>
 
             <div className="rounded-lg border border-border bg-card p-3 md:col-span-5" aria-live="polite">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={selectedRole.id}
-                  initial={isReducedMotion ? false : { opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={isReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: isReducedMotion ? 0 : 0.16, ease: EASE_OUT }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">Why this rank?</span>
-                    <Badge variant="success" size="sm">
-                      Evidence · {selectedRole.evidencePct}%
-                    </Badge>
-                  </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                    {selectedRole.summary}
-                  </p>
+              <motion.div
+                key={selectedRole.id}
+                initial={isReducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: isReducedMotion ? 0 : 0.16, ease: EASE_OUT }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">Why this rank?</span>
+                  <Badge variant="success" size="sm">
+                    Evidence · {selectedRole.evidencePct}%
+                  </Badge>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                  {selectedRole.summary}
+                </p>
 
-                  <div className="mt-2.5 space-y-2">
-                    {selectedRole.factors.map((factor) => (
-                      <div key={factor.label} className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="flex items-center gap-1 font-medium text-foreground">
-                            {factor.verdict === "MATCH" ? (
-                              <CheckCircle2 className="h-3 w-3 text-green-500" aria-hidden="true" />
-                            ) : (
-                              <AlertTriangle className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                            )}
-                            {factor.label}
-                          </span>
-                          <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
-                            {factor.value}%
-                          </span>
-                        </div>
-                        <AnimatedProgress
-                          value={factor.value}
-                          size="sm"
-                          color={factor.verdict === "MATCH" ? "success" : "warning"}
-                          label={`${factor.label}: ${factor.value}%`}
-                          isReducedMotion={isReducedMotion}
-                        />
+                <div className="mt-2.5 space-y-2">
+                  {selectedRole.factors.map((factor) => (
+                    <div key={factor.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="flex items-center gap-1 font-medium text-foreground">
+                          {factor.verdict === "MATCH" ? (
+                            <CheckCircle2 className="h-3 w-3 text-green-500" aria-hidden="true" />
+                          ) : (
+                            <AlertTriangle className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                          )}
+                          {factor.label}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                          {factor.value}%
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </motion.div>
-              </AnimatePresence>
+                      <AnimatedProgress
+                        value={factor.value}
+                        size="sm"
+                        color={factor.verdict === "MATCH" ? "success" : "warning"}
+                        label={`${factor.label}: ${factor.value}%`}
+                        isReducedMotion={isReducedMotion}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
             </div>
           </div>
-          </motion.div>
-        ) : (
-          <motion.div key="hero-board" {...viewMotion} className="space-y-3.5">
+        </motion.div>
+      ) : (
+        <motion.div key="hero-board" {...viewMotion} className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-foreground">Workspace</h2>
@@ -465,9 +460,8 @@ export function HeroAppPreview({ isReducedMotion = false }: { isReducedMotion?: 
                 </motion.div>
               ))}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </motion.div>
+      )}
     </AppFrame>
   )
 }

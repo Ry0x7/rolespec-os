@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react"
 import {
   animate,
   motion,
-  useInView,
   useMotionValue,
   useReducedMotion,
   useScroll,
@@ -28,14 +27,88 @@ export const SPRING_GENTLE = {
   mass: 0.9,
 } as const
 
-export const VIEWPORT_ONCE = {
-  once: true,
-  amount: "some",
-  margin: "0px 0px -32px 0px",
-} as const
-
 function supportsIntersectionObserver(): boolean {
   return typeof window !== "undefined" && typeof window.IntersectionObserver === "function"
+}
+
+function useRevealOnce(ref: React.RefObject<Element | null>, offsetPx = 24): boolean {
+  const canObserve = supportsIntersectionObserver()
+  const [revealed, setRevealed] = useState(!canObserve)
+
+  useEffect(() => {
+    if (!canObserve || revealed) return
+    const el = ref.current
+    if (!el) return
+
+    const checkPosition = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.top < window.innerHeight - offsetPx) {
+        setRevealed(true)
+        return true
+      }
+      return false
+    }
+
+    if (checkPosition()) return
+
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight - offsetPx) {
+            setRevealed(true)
+            observer.disconnect()
+            return
+          }
+        }
+      },
+      { rootMargin: `0px 0px -${offsetPx}px 0px`, threshold: 0 },
+    )
+    observer.observe(el)
+
+    const onScroll = () => {
+      if (checkPosition()) {
+        observer.disconnect()
+        window.removeEventListener("scroll", onScroll)
+      }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true })
+
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("scroll", onScroll)
+    }
+  }, [canObserve, revealed, ref, offsetPx])
+
+  return revealed
+}
+
+function useSafeInView(ref: React.RefObject<Element | null>, threshold = 0.05): boolean {
+  const canObserve = supportsIntersectionObserver()
+  const [inView, setInView] = useState(!canObserve)
+
+  useEffect(() => {
+    if (!canObserve || inView) return
+    const el = ref.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    if (rect.top < window.innerHeight) {
+      setInView(true)
+      return
+    }
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight)) {
+          setInView(true)
+          observer.disconnect()
+        }
+      },
+      { threshold },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [canObserve, inView, ref, threshold])
+
+  return inView
 }
 
 /**
@@ -74,8 +147,8 @@ interface ScrollRevealProps {
 }
 
 /**
- * Reveals content once when scrolled into view with a crisp upward settle.
- * Falls back to immediate static rendering under reduced motion or jsdom.
+ * Reveals content once when scrolled into view (or jumped past) with a crisp
+ * upward settle. Falls back to static rendering under reduced motion or jsdom.
  */
 export function ScrollReveal({
   children,
@@ -86,6 +159,8 @@ export function ScrollReveal({
 }: ScrollRevealProps) {
   const prefersReduced = useReducedMotion()
   const canObserve = supportsIntersectionObserver()
+  const ref = useRef<HTMLDivElement>(null)
+  const revealed = useRevealOnce(ref, 24)
 
   if (prefersReduced || !canObserve) {
     return <div className={className}>{children}</div>
@@ -93,10 +168,10 @@ export function ScrollReveal({
 
   return (
     <motion.div
+      ref={ref}
       initial={{ opacity: 0, y, scale }}
-      whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={VIEWPORT_ONCE}
-      transition={{ duration: 0.52, delay, ease: EASE_OUT }}
+      animate={revealed ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y, scale }}
+      transition={{ duration: 0.48, delay, ease: EASE_OUT }}
       className={className}
     >
       {children}
@@ -123,7 +198,7 @@ const STAGGER_ITEM_VARIANTS = {
 
 /**
  * Parent container that reveals `StaggerItem` children sequentially as the
- * group enters the viewport.
+ * group enters the viewport or is scrolled past.
  */
 export function StaggerGroup({
   children,
@@ -133,6 +208,8 @@ export function StaggerGroup({
 }: StaggerGroupProps) {
   const prefersReduced = useReducedMotion()
   const canObserve = supportsIntersectionObserver()
+  const ref = useRef<HTMLDivElement>(null)
+  const revealed = useRevealOnce(ref, 24)
 
   if (prefersReduced || !canObserve) {
     return <div className={className}>{children}</div>
@@ -140,9 +217,9 @@ export function StaggerGroup({
 
   return (
     <motion.div
+      ref={ref}
       initial="hidden"
-      whileInView="visible"
-      viewport={VIEWPORT_ONCE}
+      animate={revealed ? "visible" : "hidden"}
       variants={{
         hidden: {},
         visible: {
@@ -286,7 +363,7 @@ export function AnimatedNumber({
   const prefersReduced = useReducedMotion()
   const ref = useRef<HTMLSpanElement>(null)
   const canObserve = supportsIntersectionObserver()
-  const inView = useInView(ref, { once: true, amount: 0.25 })
+  const inView = useSafeInView(ref, 0.25)
   const disabled = isReducedMotion || prefersReduced || !canObserve
 
   const motionVal = useMotionValue(disabled ? value : 0)
@@ -295,7 +372,6 @@ export function AnimatedNumber({
   useEffect(() => {
     if (disabled) {
       motionVal.set(value)
-      setDisplay(value)
       return
     }
     if (!inView) return
@@ -328,7 +404,7 @@ export function AnimatedProgress({
   const prefersReduced = useReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
   const canObserve = supportsIntersectionObserver()
-  const inView = useInView(ref, { once: true, amount: 0.05 })
+  const inView = useSafeInView(ref, 0.05)
   const disabled = isReducedMotion || prefersReduced || !canObserve
   const visible = disabled || inView
 

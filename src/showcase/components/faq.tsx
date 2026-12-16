@@ -55,22 +55,30 @@ export function Faq({ isReducedMotion = false }: { isReducedMotion?: boolean }) 
                     <span>{item.q}</span>
                     <ChevronDown className="faq-chevron h-4 w-4" aria-hidden="true" />
                   </button>
-                  <AnimatePresence initial={false}>
-                    {open ? (
-                      <motion.div
-                        id={panelId}
-                        role="region"
-                        aria-labelledby={triggerId}
-                        initial={isReducedMotion ? false : { height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={isReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                        transition={{ duration: isReducedMotion ? 0 : 0.24, ease: EASE_OUT }}
-                        className="overflow-hidden"
-                      >
+                  {isReducedMotion ? (
+                    open ? (
+                      <div id={panelId} role="region" aria-labelledby={triggerId}>
                         <p className="faq-item-answer">{item.a}</p>
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
+                      </div>
+                    ) : null
+                  ) : (
+                    <AnimatePresence initial={false}>
+                      {open ? (
+                        <motion.div
+                          id={panelId}
+                          role="region"
+                          aria-labelledby={triggerId}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.24, ease: EASE_OUT }}
+                          className="overflow-hidden"
+                        >
+                          <p className="faq-item-answer">{item.a}</p>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+                  )}
                 </div>
               </StaggerItem>
             )
