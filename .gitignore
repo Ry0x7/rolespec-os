@@ -42,20 +42,10 @@ next-env.d.ts
 /desktop/src-tauri/target/
 /desktop/src-tauri/gen/
 
-# Local editor, hosting and AI-tool state
+# Local editor and hosting state
 /.vscode/
 /.idea/
 /.vercel/
-/.claude/
-/CLAUDE.local.md
-/.codex/
-/.agents/
-/.serena/
-/.freebuff/
-/.playwright-mcp/
-/.superpowers/
-/.impeccable/
-/docs/superpowers/
 
 # OS and package-manager logs
 .DS_Store
@@ -65,11 +55,3 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Unlazy gate ledgers and dispatch state
-/.unlazy/
-
-# Chryypt-OS & Graphify local index state
-graphify-out/
-.graphify_*
-.chryypt/
-.t3/
