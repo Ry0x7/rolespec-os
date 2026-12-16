@@ -2,7 +2,7 @@
 
 ## Permissions
 
-`activeTab`, `contextMenus`, `identity`, `scripting`, `storage`, `sidePanel`, `tabs`. The manifest has no `host_permissions` or `content_scripts`. Per-site access comes from `optional_host_permissions`.
+`activeTab`, `contextMenus`, `identity`, `scripting`, `storage`, `sidePanel`, `tabs`. The manifest has no `host_permissions` or `content_scripts`. Per-site access comes from `optional_host_permissions`. `tabs` reads the page URL and title. Posting text needs your click or a per-site grant. The token is kept in `chrome.storage.local`.
 
 ## Constraints that are easy to break
 
@@ -44,4 +44,4 @@ All use the bearer token.
 | `badge*.ts`, `verdict-badges.ts` | Fit badges |
 | `api.ts`, `settings.ts`, `connect.ts` | Network, settings, sign-in |
 
-Tests sit next to their files, with page fixtures in `__fixtures__/`.
+Tests sit next to their files, with page fixtures in `__fixtures__/`. The extension has its own `package.json` and is not part of the Next.js build.
