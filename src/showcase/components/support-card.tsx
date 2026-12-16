@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react"
+import { motion } from "framer-motion"
 import { Heart } from "lucide-react"
 import { version } from "../../../package.json"
 import { buttonVariants } from "@/shared/ui/button"
 import { cn } from "@/shared/lib/utils"
+import { EASE_OUT } from "./motion-primitives"
 
 const STORAGE_KEY = "rolespec-support-card"
 const DAY_MS = 86_400_000
@@ -41,7 +43,7 @@ function remember(pref: Pref) {
  * version, snoozes for 7 days on "Maybe later", 30 days after clicking a
  * support link, and stays permanently hidden on "Don't show again".
  */
-export function SupportCard() {
+export function SupportCard({ isReducedMotion = false }: { isReducedMotion?: boolean }) {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
@@ -79,7 +81,13 @@ export function SupportCard() {
   const snooze = (days: number) => close({ until: Date.now() + days * DAY_MS })
 
   return (
-    <aside className="support-card" aria-label="Support RoleSpec OS">
+    <motion.aside
+      initial={isReducedMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: isReducedMotion ? 0 : 0.24, ease: EASE_OUT }}
+      className="support-card"
+      aria-label="Support RoleSpec OS"
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <Heart className="h-3.5 w-3.5 text-brand-400" aria-hidden="true" />
@@ -136,6 +144,6 @@ export function SupportCard() {
           Don&apos;t show again
         </button>
       </div>
-    </aside>
+    </motion.aside>
   )
 }

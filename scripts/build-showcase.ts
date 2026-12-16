@@ -1,3 +1,4 @@
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import * as esbuild from "esbuild"
@@ -17,6 +18,9 @@ const esc = (value: string) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
+
+const contentHash = (data: Buffer | string) =>
+  crypto.createHash("sha256").update(data).digest("hex").slice(0, 10)
 
 /**
  * Crawlable copy that ships inside #root. It is real HTML (one H1, headings,
@@ -75,6 +79,7 @@ async function build() {
     minify: true,
   })
   fs.writeFileSync(stylesOut, minifiedCss.code)
+  const stylesHash = contentHash(minifiedCss.code)
 
   // 2. Bundle React 19 + Framer Motion + shared UI components + Lucide with esbuild
   console.log("Bundling showcase app with esbuild...")
@@ -102,6 +107,7 @@ async function build() {
   })
 
   const bundleOut = path.join(OUT_DIR, "bundle.js")
+  const bundleHash = contentHash(fs.readFileSync(bundleOut))
   const bundleSize = (fs.statSync(bundleOut).size / 1024).toFixed(1)
   const chunksDir = path.join(OUT_DIR, "chunks")
   const chunkSizes = fs.existsSync(chunksDir)
@@ -110,7 +116,7 @@ async function build() {
       )
     : []
   console.log(
-    `Bundle built: ${bundleSize} KB${chunkSizes.length ? ` + ${chunkSizes.join(", ")}` : ""}`,
+    `Bundle built: ${bundleSize} KB (v=${bundleHash}), styles (v=${stylesHash})${chunkSizes.length ? ` + ${chunkSizes.join(", ")}` : ""}`,
   )
 
   // 3. Copy social assets.
@@ -195,13 +201,13 @@ async function build() {
 
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
   <link rel="apple-touch-icon" href="favicon.svg?v=2">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=${stylesHash}">
   <!-- Fonts load without blocking first paint; system fonts show until they arrive. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="${FONTS_URL}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="${FONTS_URL}"></noscript>
-  <script type="module" src="bundle.js"></script>
+  <script type="module" src="bundle.js?v=${bundleHash}"></script>
 
   <!-- Pre-paint: apply stored/system theme + motion preference before first paint -->
   <script>

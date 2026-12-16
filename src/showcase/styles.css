@@ -185,11 +185,39 @@ html[data-theme="light"] {
 
 /* Restrained ambient top wash on the hero only. Pure CSS, zero particles, zero WebGL. */
 .hero-ambient-surface {
+  position: relative;
+  overflow: hidden;
   background-image: radial-gradient(
     ellipse 70% 48% at 50% -6%,
     color-mix(in srgb, var(--color-brand-600) 14%, transparent),
     transparent 70%
   );
+}
+
+.hero-ambient-surface::before {
+  content: "";
+  position: absolute;
+  inset: -12% 10% auto;
+  height: 320px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 62% 58% at 50% 0%,
+    color-mix(in srgb, var(--color-brand-500) 11%, transparent),
+    transparent 72%
+  );
+  animation: hero-ambient-drift 12s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+@keyframes hero-ambient-drift {
+  0% {
+    transform: translate3d(-1.5%, 0, 0) scale(0.98);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(1.5%, 10px, 0) scale(1.04);
+    opacity: 1;
+  }
 }
 
 html[data-theme="light"] .hero-ambient-surface {
@@ -198,6 +226,30 @@ html[data-theme="light"] .hero-ambient-surface {
     color-mix(in srgb, var(--color-brand-600) 7%, transparent),
     transparent 68%
   );
+}
+
+html[data-theme="light"] .hero-ambient-surface::before {
+  background: radial-gradient(
+    ellipse 60% 54% at 50% 0%,
+    color-mix(in srgb, var(--color-brand-600) 6%, transparent),
+    transparent 70%
+  );
+}
+
+/* Crisp card hover lift and border polish on pointer devices */
+.showcase-card-hover {
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .showcase-card-hover:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--color-brand-500) 42%, var(--color-border));
+    box-shadow: var(--shadow-md);
+  }
 }
 
 /* Desktop application window shell framing our interactive RoleSpec OS views. */
@@ -231,40 +283,44 @@ html[data-theme="light"] .app-window-frame {
   color: var(--color-foreground);
 }
 
-/* Native FAQ disclosures */
+/* FAQ disclosures */
 .faq-item {
   border-bottom: 1px solid var(--color-border);
 }
 
-.faq-item summary {
-  list-style: none;
+.faq-item-trigger {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   min-height: 52px;
   padding: 1rem 0;
+  text-align: left;
   font-size: 1rem;
   font-weight: 500;
   color: var(--color-foreground);
+  background: transparent;
+  border: 0;
   cursor: pointer;
+  transition: color 160ms var(--ease-out);
 }
 
-.faq-item summary::-webkit-details-marker {
-  display: none;
+.faq-item-trigger:hover {
+  color: var(--link);
 }
 
 .faq-item .faq-chevron {
   flex-shrink: 0;
   color: var(--color-muted-foreground);
-  transition: transform 200ms var(--ease-out);
+  transition: transform 220ms var(--ease-out);
 }
 
-.faq-item[open] .faq-chevron {
+.faq-item[data-open="true"] .faq-chevron {
   transform: rotate(180deg);
 }
 
-.faq-item p {
+.faq-item-answer {
   margin: 0;
   padding: 0 0 1.25rem;
   max-width: 68ch;
@@ -316,6 +372,14 @@ html[data-theme="light"] .app-window-frame {
   html:not(.motion-full) * {
     scroll-behavior: auto !important;
   }
+
+  html:not(.motion-full) .hero-ambient-surface::before {
+    animation: none !important;
+  }
+
+  html:not(.motion-full) .showcase-card-hover:hover {
+    transform: none !important;
+  }
 }
 
 html.reduce-motion,
@@ -326,4 +390,8 @@ html.reduce-motion *::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+html.reduce-motion .showcase-card-hover:hover {
+  transform: none !important;
 }

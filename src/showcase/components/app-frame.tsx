@@ -1,4 +1,5 @@
-import React from "react"
+import React, { useId } from "react"
+import { motion } from "framer-motion"
 import {
   BellRing,
   Briefcase,
@@ -20,6 +21,7 @@ import { LogoMark } from "@/features/marketing/components/logo-mark"
 import { Badge } from "@/shared/ui/badge"
 import { SegmentedControl } from "@/shared/ui/segmented-control"
 import { cn } from "@/shared/lib/utils"
+import { SPRING_PILL } from "./motion-primitives"
 import type { AppRouteId, WorkflowModeValue } from "../data/walkthrough-data"
 
 interface SidebarItem {
@@ -98,6 +100,9 @@ export function AppFrame({
   ariaLabel,
   children,
 }: AppFrameProps) {
+  const frameId = useId()
+  const pillLayoutId = `app-frame-active-${frameId}`
+
   const canClickRoute = (route?: AppRouteId): route is AppRouteId => {
     if (!route || !onRouteSelect) return false
     if (!enabledRoutes) return true
@@ -138,16 +143,24 @@ export function AppFrame({
                 const clickable = canClickRoute(item.interactiveRoute)
                 const content = (
                   <>
+                    {active ? (
+                      <motion.span
+                        layoutId={pillLayoutId}
+                        aria-hidden="true"
+                        transition={SPRING_PILL}
+                        className="absolute inset-0 rounded-lg bg-muted"
+                      />
+                    ) : null}
                     <Icon
                       className={cn(
-                        "h-3.5 w-3.5 shrink-0",
+                        "relative z-10 h-3.5 w-3.5 shrink-0",
                         active ? "text-foreground" : "text-muted-foreground",
                       )}
                       aria-hidden="true"
                     />
-                    <span className="truncate">{item.label}</span>
+                    <span className="relative z-10 truncate">{item.label}</span>
                     {item.id === "review" && reviewCount > 0 ? (
-                      <Badge variant="warning" size="sm" className="ml-auto px-1.5 text-[10px]">
+                      <Badge variant="warning" size="sm" className="relative z-10 ml-auto px-1.5 text-[10px]">
                         {reviewCount}
                       </Badge>
                     ) : null}
@@ -155,11 +168,11 @@ export function AppFrame({
                 )
 
                 const baseClasses = cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs transition-colors duration-150",
+                  "relative flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs transition-[color,transform] duration-150",
                   active
-                    ? "bg-muted font-medium text-foreground"
+                    ? "font-medium text-foreground"
                     : clickable
-                      ? "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                      ? "text-muted-foreground hover:bg-muted/60 hover:text-foreground active:scale-[0.98]"
                       : "text-muted-foreground/65",
                 )
 

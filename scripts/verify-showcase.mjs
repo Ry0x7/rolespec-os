@@ -3,6 +3,7 @@
 //   node scripts/verify-showcase.mjs classes   -> prints SHOWCASE-CLASSES-OK
 //   node scripts/verify-showcase.mjs commands  -> prints SHOWCASE-COMMANDS-OK
 //   node scripts/verify-showcase.mjs design    -> prints SHOWCASE-DESIGN-OK
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -14,6 +15,10 @@ const SRC = path.join(ROOT, "src", "showcase")
 function fail(msg) {
   console.error(`FAIL: ${msg}`)
   process.exit(1)
+}
+
+function fileHash(filePath) {
+  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex").slice(0, 10)
 }
 
 function readTree(dir, exts) {
@@ -50,12 +55,24 @@ function checkDeployable() {
     fail("CNAME mismatch")
   }
   if (!fs.existsSync(path.join(OUT, "_next"))) fail("missing _next dir")
-  const html = fs.readFileSync(path.join(OUT, "index.html"), "utf8")
-  if (!html.includes("bundle.js") || !html.includes("styles.css")) {
-    fail("index.html missing bundle/styles refs")
-  }
-  if (!html.includes('rel="icon"') || !html.includes("favicon.svg")) {
-    fail("index.html does not reference favicon.svg")
+  const stylesHash = fileHash(path.join(OUT, "styles.css"))
+  const bundleHash = fileHash(path.join(OUT, "bundle.js"))
+  for (const htmlFile of ["index.html", "RoleSpecOS.html"]) {
+    const htmlPath = path.join(OUT, htmlFile)
+    if (!fs.existsSync(htmlPath)) fail(`missing deploy artifact: ${htmlFile}`)
+    const html = fs.readFileSync(htmlPath, "utf8")
+    if (!html.includes(`href="styles.css?v=${stylesHash}"`)) {
+      fail(`${htmlFile} missing versioned styles.css?v=${stylesHash}`)
+    }
+    if (!html.includes(`src="bundle.js?v=${bundleHash}"`)) {
+      fail(`${htmlFile} missing versioned bundle.js?v=${bundleHash}`)
+    }
+    if (html.includes('href="styles.css"') || html.includes('src="bundle.js"')) {
+      fail(`${htmlFile} still references unversioned styles.css or bundle.js`)
+    }
+    if (!html.includes('rel="icon"') || !html.includes("favicon.svg")) {
+      fail(`${htmlFile} does not reference favicon.svg`)
+    }
   }
 
   const favicon = fs.readFileSync(path.join(OUT, "favicon.svg"), "utf8")
@@ -90,10 +107,11 @@ function checkSeo() {
   ]) {
     if (!html.includes(token)) fail(`index.html is missing ${token}`)
   }
-  if (!html.includes('<script type="module" src="bundle.js">')) {
-    fail("bundle.js must load as a deferred module script")
+  const bundleHash = fileHash(path.join(OUT, "bundle.js"))
+  if (!html.includes(`<script type="module" src="bundle.js?v=${bundleHash}">`)) {
+    fail("bundle.js must load as a versioned deferred module script")
   }
-  if (/<script src="bundle\.js">/.test(html)) {
+  if (/<script\s+src="bundle\.js/.test(html)) {
     fail("bundle.js is still a render-blocking classic script")
   }
   if (!html.includes("job search")) fail("index.html copy no longer mentions 'job search'")
