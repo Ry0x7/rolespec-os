@@ -51,6 +51,11 @@ function checkDeployable() {
   for (const rel of required) {
     if (!fs.existsSync(path.join(OUT, rel))) fail(`missing deploy artifact: ${rel}`)
   }
+  // PNG IHDR: width and height are big-endian u32 at bytes 16 and 20.
+  const ogPng = fs.readFileSync(path.join(OUT, "RoleSpecOS", "og-card.png"))
+  if (ogPng.readUInt32BE(16) !== 1200 || ogPng.readUInt32BE(20) !== 630) {
+    fail(`og-card.png must be 1200x630, got ${ogPng.readUInt32BE(16)}x${ogPng.readUInt32BE(20)}`)
+  }
   if (fs.readFileSync(path.join(OUT, "CNAME"), "utf8").trim() !== "www.rolespec.cv") {
     fail("CNAME mismatch")
   }
