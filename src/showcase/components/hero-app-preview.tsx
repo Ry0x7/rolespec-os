@@ -1,4 +1,5 @@
 import React, { useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,9 +11,9 @@ import {
 } from "lucide-react"
 import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
-import { Progress } from "@/shared/ui/progress"
 import { cn } from "@/shared/lib/utils"
 import { AppFrame } from "./app-frame"
+import { AnimatedProgress, EASE_OUT, SPRING_PILL } from "./motion-primitives"
 import type { AppRouteId, WorkflowModeValue } from "../data/walkthrough-data"
 
 interface HeroRole {
@@ -127,7 +128,7 @@ const MODE_COPY: Record<WorkflowModeValue, { cta: string; detail: string }> = {
  * `dashboard-dark.png` and lets visitors switch between Home and Application
  * board, flip preparation modes, and inspect ranked role evidence right away.
  */
-export function HeroAppPreview() {
+export function HeroAppPreview({ isReducedMotion = false }: { isReducedMotion?: boolean }) {
   const [route, setRoute] = useState<AppRouteId>("home")
   const [mode, setMode] = useState<WorkflowModeValue>("AGENT_ASSISTED")
   const [selectedId, setSelectedId] = useState(HERO_ROLES[0].id)
@@ -135,6 +136,15 @@ export function HeroAppPreview() {
 
   const selectedRole = HERO_ROLES.find((item) => item.id === selectedId) ?? HERO_ROLES[0]
   const modeMeta = MODE_COPY[mode]
+
+  const viewMotion = isReducedMotion
+    ? { initial: false as const, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0 } }
+    : {
+        initial: { opacity: 0, y: 8 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0, y: -6 },
+        transition: { duration: 0.18, ease: EASE_OUT },
+      }
 
   return (
     <AppFrame
@@ -150,8 +160,9 @@ export function HeroAppPreview() {
       reviewCount={staged ? 0 : 1}
       ariaLabel="Interactive RoleSpec OS Home preview"
     >
-      {route === "home" ? (
-        <div className="space-y-3.5">
+      <AnimatePresence mode="wait" initial={false}>
+        {route === "home" ? (
+          <motion.div key="hero-home" {...viewMotion} className="space-y-3.5">
           {/* Header row matching dashboard/page.tsx */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -211,13 +222,14 @@ export function HeroAppPreview() {
                     of 3 goal
                   </span>
                 </p>
-                <Progress
+                <AnimatedProgress
                   value={staged ? 3 : 2}
                   max={3}
                   size="sm"
                   color={staged ? "success" : "brand"}
                   className="mt-1.5"
                   label="Applications today"
+                  isReducedMotion={isReducedMotion}
                 />
               </div>
 
@@ -314,19 +326,27 @@ export function HeroAppPreview() {
                       }}
                       aria-pressed={active}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "relative flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
-                          ? "border-brand-500/60 bg-brand-500/8"
+                          ? "border-transparent"
                           : "border-transparent bg-muted/40 hover:border-border hover:bg-muted/70",
                       )}
                     >
-                      <div className="min-w-0">
+                      {active ? (
+                        <motion.span
+                          layoutId="hero-role-selected"
+                          aria-hidden="true"
+                          transition={SPRING_PILL}
+                          className="pointer-events-none absolute inset-0 rounded-lg border border-brand-500/60 bg-brand-500/8"
+                        />
+                      ) : null}
+                      <div className="relative z-10 min-w-0">
                         <p className="truncate text-xs font-semibold text-foreground">{item.role}</p>
                         <p className="truncate text-[11px] text-muted-foreground">
                           {item.company} · {item.location} · {item.salary}
                         </p>
                       </div>
-                      <div className="shrink-0 text-right">
+                      <div className="relative z-10 shrink-0 text-right">
                         <span className="font-mono text-sm font-bold tabular-nums text-foreground">
                           {item.score}
                         </span>
@@ -339,93 +359,115 @@ export function HeroAppPreview() {
             </div>
 
             <div className="rounded-lg border border-border bg-card p-3 md:col-span-5" aria-live="polite">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-foreground">Why this rank?</span>
-                <Badge variant="success" size="sm">
-                  Evidence · {selectedRole.evidencePct}%
-                </Badge>
-              </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                {selectedRole.summary}
-              </p>
-
-              <div className="mt-2.5 space-y-2">
-                {selectedRole.factors.map((factor) => (
-                  <div key={factor.label} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="flex items-center gap-1 font-medium text-foreground">
-                        {factor.verdict === "MATCH" ? (
-                          <CheckCircle2 className="h-3 w-3 text-green-500" aria-hidden="true" />
-                        ) : (
-                          <AlertTriangle className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                        )}
-                        {factor.label}
-                      </span>
-                      <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
-                        {factor.value}%
-                      </span>
-                    </div>
-                    <Progress
-                      value={factor.value}
-                      size="sm"
-                      color={factor.verdict === "MATCH" ? "success" : "warning"}
-                      label={`${factor.label}: ${factor.value}%`}
-                    />
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={selectedRole.id}
+                  initial={isReducedMotion ? false : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={isReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: isReducedMotion ? 0 : 0.16, ease: EASE_OUT }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">Why this rank?</span>
+                    <Badge variant="success" size="sm">
+                      Evidence · {selectedRole.evidencePct}%
+                    </Badge>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-foreground">Workspace</h2>
-              <p className="text-xs text-muted-foreground">
-                Every application across your pipeline, with follow-up dates and daily targets.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 px-2.5 text-[11px]"
-              onClick={() => setRoute("home")}
-            >
-              Back to Home
-            </Button>
-          </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                    {selectedRole.summary}
+                  </p>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {BOARD_COLUMNS.map((col) => (
-              <div key={col.name} className="rounded-lg border border-border bg-card p-2.5">
-                <div className="mb-2 flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                    <span className={cn("h-2 w-2 rounded-full", col.dot)} aria-hidden="true" />
-                    {col.name}
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {col.cards.length}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {col.cards.map((card) => (
-                    <div
-                      key={`${col.name}-${card.org}`}
-                      className="rounded-md border border-border bg-background/70 p-2"
-                    >
-                      <p className="truncate text-xs font-semibold text-foreground">{card.org}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">{card.role}</p>
-                      <p className="mt-1 font-mono text-[10px] text-brand-400">{card.note}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
+                  <div className="mt-2.5 space-y-2">
+                    {selectedRole.factors.map((factor) => (
+                      <div key={factor.label} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="flex items-center gap-1 font-medium text-foreground">
+                            {factor.verdict === "MATCH" ? (
+                              <CheckCircle2 className="h-3 w-3 text-green-500" aria-hidden="true" />
+                            ) : (
+                              <AlertTriangle className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                            )}
+                            {factor.label}
+                          </span>
+                          <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                            {factor.value}%
+                          </span>
+                        </div>
+                        <AnimatedProgress
+                          value={factor.value}
+                          size="sm"
+                          color={factor.verdict === "MATCH" ? "success" : "warning"}
+                          label={`${factor.label}: ${factor.value}%`}
+                          isReducedMotion={isReducedMotion}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
-        </div>
-      )}
+          </motion.div>
+        ) : (
+          <motion.div key="hero-board" {...viewMotion} className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-foreground">Workspace</h2>
+                <p className="text-xs text-muted-foreground">
+                  Every application across your pipeline, with follow-up dates and daily targets.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => setRoute("home")}
+              >
+                Back to Home
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {BOARD_COLUMNS.map((col, idx) => (
+                <motion.div
+                  key={col.name}
+                  initial={isReducedMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: isReducedMotion ? 0 : 0.24,
+                    delay: isReducedMotion ? 0 : idx * 0.045,
+                    ease: EASE_OUT,
+                  }}
+                  className="rounded-lg border border-border bg-card p-2.5"
+                >
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <span className={cn("h-2 w-2 rounded-full", col.dot)} aria-hidden="true" />
+                      {col.name}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {col.cards.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {col.cards.map((card) => (
+                      <div
+                        key={`${col.name}-${card.org}`}
+                        className="rounded-md border border-border bg-background/70 p-2"
+                      >
+                        <p className="truncate text-xs font-semibold text-foreground">{card.org}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{card.role}</p>
+                        <p className="mt-1 font-mono text-[10px] text-brand-400">{card.note}</p>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </AppFrame>
   )
 }

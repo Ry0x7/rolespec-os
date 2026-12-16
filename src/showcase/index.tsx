@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { MotionConfig, motion } from "framer-motion"
+import { MotionConfig, motion, useScroll, useTransform } from "framer-motion"
 import { ArrowDownRight, Database, Download, Lock, WifiOff } from "lucide-react"
 import { version } from "../../package.json"
 import { Badge } from "@/shared/ui/badge"
@@ -17,6 +17,7 @@ import { QuickstartTabs } from "./components/quickstart-tabs"
 import { Faq } from "./components/faq"
 import { ShowcaseFooter } from "./components/showcase-footer"
 import { SupportCard } from "./components/support-card"
+import { EASE_OUT, ScrollDepthFrame } from "./components/motion-primitives"
 
 const RELEASES_URL = "https://github.com/Ry0x7/rolespec-os/releases/latest"
 
@@ -40,10 +41,14 @@ export function ShowcaseApp() {
     }
   }, [isReducedMotion])
 
-  const [hadShell] = useState(
-    () => typeof document !== "undefined" && Boolean(document.getElementById("seo-shell")),
-  )
-  const intro = <T,>(from: T) => (hadShell || isReducedMotion ? (false as const) : from)
+  const heroRef = useRef<HTMLElement>(null)
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  })
+  const heroCopyY = useTransform(heroScrollProgress, [0, 1], [0, -24])
+
+  const intro = <T,>(from: T) => (isReducedMotion ? (false as const) : from)
 
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "dark"
@@ -89,15 +94,19 @@ export function ShowcaseApp() {
         <main id="main-content" className="overflow-x-clip">
           {/* HERO: crisp desktop-software positioning, zero abstract 3D particles */}
           <section
+            ref={heroRef}
             aria-labelledby="hero-heading"
             className="hero-ambient-surface relative border-b border-border/70 pb-16 pt-14 sm:pb-20 sm:pt-20"
           >
-            <div className="mx-auto max-w-6xl px-4 sm:px-6">
-              <div className="mx-auto max-w-3xl text-center">
+            <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
+              <motion.div
+                style={isReducedMotion ? undefined : { y: heroCopyY }}
+                className="mx-auto max-w-3xl text-center"
+              >
                 <motion.div
                   initial={intro({ opacity: 0, y: 12 })}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
+                  transition={{ duration: 0.35, ease: EASE_OUT }}
                   className="mb-5 flex justify-center"
                 >
                   <Badge variant="brand" size="md" className="gap-2 rounded-full px-3 py-1">
@@ -110,7 +119,7 @@ export function ShowcaseApp() {
                   id="hero-heading"
                   initial={intro({ opacity: 0, y: 16 })}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+                  transition={{ duration: 0.4, ease: EASE_OUT }}
                   className="text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.03em] text-foreground sm:text-6xl"
                 >
                   Your job search,
@@ -121,7 +130,7 @@ export function ShowcaseApp() {
                 <motion.p
                   initial={intro({ opacity: 0, y: 16 })}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: 0.06, ease: [0.23, 1, 0.32, 1] }}
+                  transition={{ duration: 0.4, delay: 0.06, ease: EASE_OUT }}
                   className="mx-auto mt-5 max-w-2xl text-balance text-base leading-relaxed text-muted-foreground sm:text-lg"
                 >
                   Rank jobs with explainable evidence, tailor your resume with live ATS scoring,
@@ -131,7 +140,7 @@ export function ShowcaseApp() {
                 <motion.div
                   initial={intro({ opacity: 0, y: 14 })}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: 0.12, ease: [0.23, 1, 0.32, 1] }}
+                  transition={{ duration: 0.4, delay: 0.12, ease: EASE_OUT }}
                   className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
                 >
                   <a
@@ -172,15 +181,17 @@ export function ShowcaseApp() {
                     Zero telemetry
                   </li>
                 </motion.ul>
-              </div>
+              </motion.div>
 
               <motion.div
                 initial={intro({ opacity: 0, y: 20 })}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                transition={{ duration: 0.45, delay: 0.2, ease: EASE_OUT }}
                 className="mx-auto mt-12 max-w-5xl"
               >
-                <HeroAppPreview />
+                <ScrollDepthFrame isReducedMotion={isReducedMotion} variant="hero">
+                  <HeroAppPreview isReducedMotion={isReducedMotion} />
+                </ScrollDepthFrame>
                 <p className="mt-3 text-center text-xs text-muted-foreground">
                   Interactive preview of the RoleSpec OS workspace. Switch preparation modes in the
                   toolbar, inspect a ranked role, or toggle to the pipeline board.
