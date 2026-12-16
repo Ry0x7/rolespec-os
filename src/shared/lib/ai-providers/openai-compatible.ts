@@ -30,7 +30,7 @@ export function getOpenRouterModel(modelId?: string, apiKey?: string) {
       OPENROUTER_DEFAULT_BASE_URL,
     apiKey: apiKey ?? process.env.OPENROUTER_API_KEY,
     headers: {
-      "HTTP-Referer": "https://rolespec.ry0x7.dev",
+      "HTTP-Referer": "https://www.rolespec.cv",
       "X-Title": "RoleSpec OS",
     },
   })

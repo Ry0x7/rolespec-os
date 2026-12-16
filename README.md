@@ -7,7 +7,7 @@ discovery, client leads for freelance and service work, application tracking and
 agent-prepared applications. It covers remote and on-site work, from office and tech roles to
 virtual assistance, healthcare, hospitality and skilled trades. Published by **Chryypt Inc**.
 
-[Website](https://rolespec.ry0x7.dev/) · [Download for Windows](https://github.com/Ry0x7/rolespec-os/releases/latest) · [Issues](https://github.com/Ry0x7/rolespec-os/issues) · [Personal-use license](LICENSE) · [Sponsor on GitHub](https://github.com/sponsors/Ry0x7) · [Support on Ko-fi](https://ko-fi.com/ry0x7)
+[Website](https://www.rolespec.cv/) · [Download for Windows](https://github.com/Ry0x7/rolespec-os/releases/latest) · [Issues](https://github.com/Ry0x7/rolespec-os/issues) · [Personal-use license](LICENSE) · [Sponsor on GitHub](https://github.com/sponsors/Ry0x7) · [Support on Ko-fi](https://ko-fi.com/ry0x7)
 
 ## What it is
 
@@ -75,7 +75,7 @@ Full notes: [RoleSpec OS v2.3.0](docs/releases/v2.3.0.md) · [v2.2.1](docs/relea
   </tr>
 </table>
 
-The [hosted showcase](https://rolespec.ry0x7.dev/) renders the actual RoleSpec OS
+The [hosted showcase](https://www.rolespec.cv/) renders the actual RoleSpec OS
 component library as a live interactive walkthrough (Discover, Rank, Tailor,
 Review, and Track across job tailoring, Find clients, and Full AI scenarios)
 rather than downscaled screenshots or abstract 3D graphics.

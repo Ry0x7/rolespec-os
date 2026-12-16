@@ -26,7 +26,7 @@ import { firecrawlScrape, isFirecrawlConfigured } from "@/features/discovery/ser
  */
 
 const GITHUB_API = "https://api.github.com"
-const USER_AGENT = "RoleSpec-OS/1.0 (+https://rolespec.ry0x7.dev)"
+const USER_AGENT = "RoleSpec-OS/1.0 (+https://www.rolespec.cv)"
 const FETCH_TIMEOUT_MS = 8_000
 const MAX_BYTES = 1_048_576
 const MAX_REDIRECTS = 3

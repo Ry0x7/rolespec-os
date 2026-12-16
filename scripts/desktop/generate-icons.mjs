@@ -128,7 +128,7 @@ function sidebarSvg(width, height) {
   ${featureRows}
 
   <rect x="22" y="260" width="120" height="1" fill="${BRAND.white}" fill-opacity="0.08"/>
-  <text x="22" y="279" font-family="${FONT}" font-size="7.6" letter-spacing="0.15" fill="#7E94B8">rolespec.ry0x7.dev</text>
+  <text x="22" y="279" font-family="${FONT}" font-size="7.6" letter-spacing="0.15" fill="#7E94B8">rolespec.cv</text>
   <text x="22" y="292" font-family="${FONT}" font-size="6.3" letter-spacing="0.9" fill="#4E6488">PRIVATE BY DEFAULT</text>
 </svg>`
 }

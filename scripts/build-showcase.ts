@@ -143,18 +143,18 @@ async function build() {
   fs.copyFileSync(publicFavicon, path.join(targetRoleSpecDir, "icon.svg"))
 
   // 4. Generate CNAME, .nojekyll, robots.txt, sitemap.xml
-  fs.writeFileSync(path.join(OUT_DIR, "CNAME"), "rolespec.ry0x7.dev\n")
+  fs.writeFileSync(path.join(OUT_DIR, "CNAME"), "www.rolespec.cv\n")
   fs.writeFileSync(path.join(OUT_DIR, ".nojekyll"), "")
   fs.writeFileSync(
     path.join(OUT_DIR, "robots.txt"),
-    "User-agent: *\nAllow: /\nSitemap: https://rolespec.ry0x7.dev/sitemap.xml\n",
+    "User-agent: *\nAllow: /\nSitemap: https://www.rolespec.cv/sitemap.xml\n",
   )
   fs.writeFileSync(
     path.join(OUT_DIR, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://rolespec.ry0x7.dev/</loc>
+    <loc>https://www.rolespec.cv/</loc>
     <lastmod>${new Date().toISOString().split("T")[0]}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>

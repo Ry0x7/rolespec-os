@@ -6,7 +6,7 @@
  */
 
 export const SITE = {
-  url: "https://rolespec.ry0x7.dev/",
+  url: "https://www.rolespec.cv/",
   name: "RoleSpec OS",
   title: "RoleSpec OS: Private Job Search Tool, Resume Tailoring & Application Tracker",
   description:
@@ -14,7 +14,7 @@ export const SITE = {
   ogTitle: "Your job search, in one private place",
   ogDescription:
     "Tailor resumes, find work and track every application, all on your own machine with zero telemetry.",
-  ogImage: "https://rolespec.ry0x7.dev/RoleSpecOS/og-card.png",
+  ogImage: "https://www.rolespec.cv/RoleSpecOS/og-card.png",
   releases: "https://github.com/Ry0x7/rolespec-os/releases/latest",
   repo: "https://github.com/Ry0x7/rolespec-os",
 } as const

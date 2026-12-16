@@ -51,7 +51,7 @@ function checkDeployable() {
   for (const rel of required) {
     if (!fs.existsSync(path.join(OUT, rel))) fail(`missing deploy artifact: ${rel}`)
   }
-  if (fs.readFileSync(path.join(OUT, "CNAME"), "utf8").trim() !== "rolespec.ry0x7.dev") {
+  if (fs.readFileSync(path.join(OUT, "CNAME"), "utf8").trim() !== "www.rolespec.cv") {
     fail("CNAME mismatch")
   }
   if (!fs.existsSync(path.join(OUT, "_next"))) fail("missing _next dir")
@@ -94,7 +94,7 @@ function checkSeo() {
     fail("index.html must ship exactly one static <h1>")
   }
   for (const token of [
-    '<link rel="canonical" href="https://rolespec.ry0x7.dev/">',
+    '<link rel="canonical" href="https://www.rolespec.cv/">',
     'name="robots"',
     'property="og:image:width"',
     'name="description"',
@@ -102,7 +102,7 @@ function checkSeo() {
     if (!html.includes(token)) fail(`index.html is missing ${token}`)
   }
   for (const token of [
-    'content="https://rolespec.ry0x7.dev/RoleSpecOS/og-card.png"',
+    'content="https://www.rolespec.cv/RoleSpecOS/og-card.png"',
     'property="og:image:height" content="630"',
   ]) {
     if (!html.includes(token)) fail(`index.html is missing ${token}`)
