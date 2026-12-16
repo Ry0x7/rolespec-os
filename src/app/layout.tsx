@@ -79,13 +79,13 @@ export const metadata: Metadata = {
     description: siteConfig.description,
     url: siteConfig.url,
     locale: "en_US",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: siteConfig.name }],
+    // og:image and twitter:image come from app/opengraph-image.png
+    // (scripts/generate-og-card.ts); Next fills both tag sets from that file.
   },
   twitter: {
     card: "summary_large_image",
     title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.description,
-    images: ["/opengraph-image"],
   },
   appleWebApp: {
     capable: true,

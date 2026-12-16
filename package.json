@@ -20,6 +20,7 @@
     "desktop:test": "cargo test --manifest-path desktop/src-tauri/Cargo.toml",
     "showcase:build": "tsx scripts/build-showcase.ts",
     "showcase:test": "node scripts/test-showcase.mjs",
+    "og:card": "tsx scripts/generate-og-card.ts",
     "postinstall": "prisma generate"
   },
   "engines": {
