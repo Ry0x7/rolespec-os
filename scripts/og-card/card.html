@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RoleSpec OS social card</title>
+<style>
+  /* @font-face rules are injected by scripts/generate-og-card.ts */
+  :root {
+    --bg: #09090b;
+    --surface: #111114;
+    --surface-2: #18181c;
+    --line: rgba(255, 255, 255, 0.09);
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --faint: #71717a;
+    --accent: #1447e6;
+    --accent-soft: #8ec5ff;
+    --good: #4ade80;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Faint grid that fades out toward the text side. */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 60% 80% at 85% 50%, #000 10%, transparent 70%);
+    opacity: 0.5;
+  }
+  .glow {
+    position: absolute; width: 720px; height: 720px; right: -160px; top: -40px;
+    background: radial-gradient(circle, rgba(20, 71, 230, 0.22), transparent 62%);
+  }
+
+  /* Left column: everything a reader needs at thumbnail size. */
+  .copy {
+    position: absolute; left: 72px; top: 72px; bottom: 72px; width: 540px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand svg { width: 44px; height: 44px; }
+  h1 { font-size: 66px; line-height: 1.04; font-weight: 800; letter-spacing: -0.04em; text-wrap: balance; }
+  .sub { margin-top: 22px; font-size: 26px; line-height: 1.4; color: var(--muted); max-width: 500px; }
+  .foot { display: flex; align-items: center; gap: 14px; font-size: 20px; color: var(--faint); }
+  .foot .url { color: var(--text); font-weight: 600; }
+  .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+
+  /* Right column: one framed product vignette, fully inside the canvas. */
+  .window {
+    position: absolute; left: 664px; top: 92px; width: 464px; height: 446px;
+    background: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+  }
+  .bar { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+  .bar i { width: 11px; height: 11px; border-radius: 50%; background: #3f3f46; }
+  .bar span { margin-left: 10px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent-soft);
+          background: rgba(20, 71, 230, 0.18); border: 1px solid rgba(142, 197, 255, 0.25); border-radius: 6px; padding: 3px 8px; }
+  .next h2 { margin-top: 10px; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
+  .next p { margin-top: 4px; font-size: 16px; color: var(--muted); }
+  .btn { margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: #fff;
+         font-size: 15px; font-weight: 600; border-radius: 9px; padding: 9px 14px; }
+  .rank h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); font-size: 16px; font-weight: 500; }
+  .row:first-of-type { border-top: 0; }
+  .score { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; color: var(--good);
+           background: rgba(74, 222, 128, 0.1); border-radius: 6px; padding: 2px 8px; }
+  .score.mid { color: #facc15; background: rgba(250, 204, 21, 0.1); }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="grid"></div>
+
+  <section class="copy" data-safe>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="1" y="1" width="62" height="62" rx="15" fill="#1447E6"/><path fill="#FFFFFF" fill-rule="evenodd" d="M14 13H35L47 25V31L36 42H25V52H14Z M25 23V32H32L36 28L31 23Z"/><path fill="#8EC5FF" d="M31 45H43L51 53H39Z"/></svg>
+      RoleSpec OS
+    </div>
+    <div>
+      <h1>Your job search, in one private place.</h1>
+      <p class="sub">Tailor resumes and track every application on your own machine.</p>
+    </div>
+    <div class="foot">
+      <span class="url">rolespec.cv</span><span class="dot"></span>
+      <span>Free</span><span class="dot"></span>
+      <span>Runs offline</span><span class="dot"></span>
+      <span>Zero telemetry</span>
+    </div>
+  </section>
+
+  <section class="window" data-safe>
+    <div class="bar"><i></i><i></i><i></i><span>Home</span></div>
+    <div class="body">
+      <div class="card next">
+        <span class="chip">NEXT STEP</span>
+        <h2>Finish applying</h2>
+        <p>Stripe · Staff Infrastructure Engineer</p>
+        <span class="btn">Finish application →</span>
+      </div>
+      <div class="card rank">
+        <h3>Ranked for you</h3>
+        <div class="row"><span>Staff Infrastructure Engineer</span><span class="score">92</span></div>
+        <div class="row"><span>Senior Platform Engineer</span><span class="score">88</span></div>
+        <div class="row"><span>Senior Infrastructure Engineer</span><span class="score mid">64</span></div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
