@@ -16,9 +16,18 @@ import {
 } from "lucide-react"
 import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
-import { Progress } from "@/shared/ui/progress"
 import { cn } from "@/shared/lib/utils"
 import { AppFrame } from "./app-frame"
+import {
+  AnimatedNumber,
+  AnimatedProgress,
+  EASE_OUT,
+  SPRING_PILL,
+  ScrollDepthFrame,
+  ScrollReveal,
+  StaggerGroup,
+  StaggerItem,
+} from "./motion-primitives"
 import {
   WALKTHROUGH_SCENARIOS,
   computeTailoredScore,
@@ -83,6 +92,12 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
   const [autoWalk, setAutoWalk] = useState(false)
   const [sessions, setSessions] = useState<Record<ScenarioId, ScenarioSession>>(initialSessions)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const prevStageRef = useRef<StageIndex>(stageIndex)
+  const direction = stageIndex >= prevStageRef.current ? 1 : -1
+
+  useEffect(() => {
+    prevStageRef.current = stageIndex
+  }, [stageIndex])
 
   const scenario = getScenario(scenarioId)
   const session = sessions[scenarioId]
@@ -190,11 +205,11 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
   ]
 
   const panelMotion = isReducedMotion
-    ? { initial: false as const, animate: { opacity: 1, y: 0 }, transition: { duration: 0 } }
+    ? { initial: false as const, animate: { opacity: 1, x: 0 }, transition: { duration: 0 } }
     : {
-        initial: { opacity: 0, y: 6 },
-        animate: { opacity: 1, y: 0 },
-        transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] as const },
+        initial: { opacity: 0, x: direction * 18 },
+        animate: { opacity: 1, x: 0 },
+        transition: { duration: 0.2, ease: EASE_OUT },
       }
 
   const activeLeadColumn: "interested" | "staged" | "applied" = session.submitted
@@ -217,95 +232,114 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
       aria-labelledby="pipeline-heading"
       className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6"
     >
-      <div className="mx-auto max-w-2xl text-center">
-        <Badge variant="brand" size="md" className="mb-3">
-          Interactive walkthrough
-        </Badge>
-        <h2
-          id="pipeline-heading"
-          className="text-balance text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl"
-        >
-          See how RoleSpec OS works, step by step.
-        </h2>
-        <p className="mt-3 text-pretty text-base leading-relaxed text-muted-foreground">
-          Pick a scenario, click through the five stages, or interact directly inside the workspace to
-          toggle tailored bullets, approve a draft, and update your pipeline.
-        </p>
-      </div>
+      <ScrollReveal>
+        <div className="mx-auto max-w-2xl text-center">
+          <Badge variant="brand" size="md" className="mb-3">
+            Interactive walkthrough
+          </Badge>
+          <h2
+            id="pipeline-heading"
+            className="text-balance text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl"
+          >
+            See how RoleSpec OS works, step by step.
+          </h2>
+          <p className="mt-3 text-pretty text-base leading-relaxed text-muted-foreground">
+            Pick a scenario, click through the five stages, or interact directly inside the workspace to
+            toggle tailored bullets, approve a draft, and update your pipeline.
+          </p>
+        </div>
+      </ScrollReveal>
 
       {/* Scenario tab strip + playback controls */}
-      <div className="mt-8 flex flex-col items-center justify-between gap-3 sm:flex-row">
-        <div
-          role="tablist"
-          aria-label="Pipeline scenarios"
-          className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-1"
-        >
-          {WALKTHROUGH_SCENARIOS.map((item, idx) => {
-            const selected = item.id === scenarioId
-            return (
-              <button
-                key={item.id}
-                ref={(el) => {
-                  tabRefs.current[idx] = el
-                }}
-                type="button"
-                role="tab"
-                id={`pipeline-tab-${item.id}`}
-                aria-selected={selected}
-                aria-controls="pipeline-panel"
-                tabIndex={selected ? 0 : -1}
-                onClick={() => chooseScenario(item.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, idx)}
-                className={cn(
-                  "inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-10",
-                  selected
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
+      <ScrollReveal delay={0.05} y={12}>
+        <div className="mt-8 flex flex-col items-center justify-between gap-3 sm:flex-row">
+          <div
+            role="tablist"
+            aria-label="Pipeline scenarios"
+            className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted p-1"
+          >
+            {WALKTHROUGH_SCENARIOS.map((item, idx) => {
+              const selected = item.id === scenarioId
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`pipeline-tab-${item.id}`}
+                  aria-selected={selected}
+                  aria-controls="pipeline-panel"
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => chooseScenario(item.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, idx)}
+                  className={cn(
+                    "relative inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-10",
+                    selected
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {selected ? (
+                    isReducedMotion ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md bg-card shadow-sm"
+                      />
+                    ) : (
+                      <motion.span
+                        layoutId="walkthrough-scenario-pill"
+                        aria-hidden="true"
+                        transition={SPRING_PILL}
+                        className="absolute inset-0 rounded-md bg-card shadow-sm"
+                      />
+                    )
+                  ) : null}
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="neutral" size="md" className="font-normal">
-            Illustrative workspace data
-          </Badge>
-          {!isReducedMotion ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="neutral" size="md" className="font-normal">
+              Illustrative workspace data
+            </Badge>
+            {!isReducedMotion ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAutoWalk((prev) => !prev)}
+                aria-pressed={autoWalk}
+              >
+                {autoWalk ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    Pause tour
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    Auto-walk
+                  </>
+                )}
+              </Button>
+            ) : null}
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              onClick={() => setAutoWalk((prev) => !prev)}
-              aria-pressed={autoWalk}
+              onClick={resetCurrentScenario}
+              aria-label="Reset interactive demo state"
             >
-              {autoWalk ? (
-                <>
-                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                  Pause tour
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  Auto-walk
-                </>
-              )}
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={resetCurrentScenario}
-            aria-label="Reset interactive demo state"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset
-          </Button>
+          </div>
         </div>
-      </div>
+      </ScrollReveal>
 
       <p
         className="walkthrough-blurb mt-4 text-sm text-muted-foreground"
@@ -315,84 +349,117 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
       </p>
 
       {/* 5-step clickable stage rail */}
-      <ol
-        aria-label="Workflow stages"
-        className="walkthrough-stages mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"
-      >
-        {scenario.stages.map((stage, idx) => {
-          const active = idx === stageIndex
-          const completed = idx < stageIndex || (idx === 3 && session.approved) || (idx === 4 && session.submitted)
-          return (
-            <li key={stage.id} className={cn("min-w-0", active && "is-active")}>
-              <button
-                type="button"
-                onClick={() => {
-                  setAutoWalk(false)
-                  setStageIndex(idx as StageIndex)
-                }}
-                aria-current={active ? "step" : undefined}
-                className={cn(
-                  "flex h-full w-full flex-col items-start gap-1 rounded-xl border p-3 text-left transition-[border-color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "border-brand-500 bg-brand-500/8"
-                    : "border-border bg-card hover:border-input hover:bg-muted/40",
-                )}
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span
+      <StaggerGroup stagger={0.055} delayChildren={0.02}>
+        <ol
+          aria-label="Workflow stages"
+          className="walkthrough-stages mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"
+        >
+          {scenario.stages.map((stage, idx) => {
+            const active = idx === stageIndex
+            const completed = idx < stageIndex || (idx === 3 && session.approved) || (idx === 4 && session.submitted)
+            return (
+              <li key={stage.id} className={cn("min-w-0", active && "is-active")}>
+                <StaggerItem className="h-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoWalk(false)
+                      setStageIndex(idx as StageIndex)
+                    }}
+                    aria-current={active ? "step" : undefined}
                     className={cn(
-                      "inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-semibold",
+                      "relative flex h-full w-full flex-col items-start gap-1 overflow-hidden rounded-xl border p-3 text-left transition-[border-color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       active
-                        ? "bg-brand-700 text-white"
-                        : completed
-                          ? "bg-green-500/15 text-green-600 dark:text-green-400"
-                          : "bg-muted text-muted-foreground",
+                        ? "border-brand-500 bg-brand-500/8"
+                        : "border-border bg-card hover:border-input hover:bg-muted/40",
                     )}
                   >
-                    {completed && !active ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      idx + 1
-                    )}
-                  </span>
-                  <span
-                    className={cn(
-                      "truncate font-mono text-[10px] font-medium",
-                      active ? "text-brand-400" : "text-muted-foreground",
-                    )}
-                  >
-                    {stageStats[idx]}
-                  </span>
-                </div>
-                <span className="mt-1 text-xs font-semibold text-foreground">{stage.name}</span>
-                <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">
-                  {stage.caption}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ol>
+                    {active ? (
+                      isReducedMotion ? (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-b-full bg-brand-500"
+                        />
+                      ) : (
+                        <motion.span
+                          layoutId="walkthrough-stage-bar"
+                          aria-hidden="true"
+                          transition={SPRING_PILL}
+                          className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-b-full bg-brand-500"
+                        />
+                      )
+                    ) : null}
+                    {active && autoWalk && !isReducedMotion ? (
+                      <motion.span
+                        key={`${scenarioId}-${stageIndex}-timer`}
+                        aria-hidden="true"
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
+                        transition={{ duration: 4.2, ease: "linear" }}
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left bg-brand-500/75"
+                      />
+                    ) : null}
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-semibold",
+                          active
+                            ? "bg-brand-700 text-white"
+                            : completed
+                              ? "bg-green-500/15 text-green-600 dark:text-green-400"
+                              : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {completed && !active ? (
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        ) : (
+                          idx + 1
+                        )}
+                      </span>
+                      <span
+                        className={cn(
+                          "truncate font-mono text-[10px] font-medium",
+                          active ? "text-brand-400" : "text-muted-foreground",
+                        )}
+                      >
+                        {stageStats[idx]}
+                      </span>
+                    </div>
+                    <span className="mt-1 text-xs font-semibold text-foreground">{stage.name}</span>
+                    <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                      {stage.caption}
+                    </span>
+                  </button>
+                </StaggerItem>
+              </li>
+            )
+          })}
+        </ol>
+      </StaggerGroup>
 
       {/* Authentic RoleSpec OS interactive workbench */}
-      <div
-        id="pipeline-panel"
-        role="tabpanel"
-        aria-labelledby={`pipeline-tab-${scenarioId}`}
+      <ScrollDepthFrame
+        isReducedMotion={isReducedMotion}
+        variant="section"
         className="mt-5"
       >
-        <AppFrame
-          activeRoute={currentStage.route}
-          title={currentStage.routeTitle}
-          breadcrumb={currentStage.breadcrumb}
-          mode={scenario.mode}
-          onModeChange={handleModeSwitch}
-          onRouteSelect={handleSidebarSelect}
-          enabledRoutes={enabledRoutes}
-          reviewCount={session.approved ? 0 : 1}
-          ariaLabel={`RoleSpec OS ${currentStage.name} stage preview`}
+        <div
+          id="pipeline-panel"
+          role="tabpanel"
+          aria-labelledby={`pipeline-tab-${scenarioId}`}
         >
-          <div className="min-h-[390px]">
+          <AppFrame
+            activeRoute={currentStage.route}
+            title={currentStage.routeTitle}
+            breadcrumb={currentStage.breadcrumb}
+            mode={scenario.mode}
+            onModeChange={handleModeSwitch}
+            onRouteSelect={handleSidebarSelect}
+            enabledRoutes={enabledRoutes}
+            reviewCount={session.approved ? 0 : 1}
+            ariaLabel={`RoleSpec OS ${currentStage.name} stage preview`}
+          >
+            <div className="min-h-[390px] overflow-x-clip">
               {/* STEP 1: DISCOVER */}
               {stageIndex === 0 && (
                 <motion.div
@@ -581,64 +648,72 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                   </div>
 
                   <div className="rounded-xl border border-border bg-card p-4 lg:col-span-7" aria-live="polite">
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                          Why this rank?
-                        </p>
-                        <h4 className="mt-0.5 text-sm font-semibold text-foreground">
-                          {selectedLead.title} at {selectedLead.org}
-                        </h4>
-                      </div>
-                      <Badge variant={selectedLead.bandTone} size="md">
-                        Evidence coverage · {selectedLead.evidencePct}%
-                      </Badge>
-                    </div>
-
-                    <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                      {selectedLead.summary}
-                    </p>
-
-                    <ul className="mt-3.5 space-y-2.5">
-                      {selectedLead.factors.map((factor) => (
-                        <li
-                          key={factor.label}
-                          className="rounded-lg border border-border bg-background/60 p-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                              {factor.verdict === "MATCH" ? (
-                                <CheckCircle2 className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />
-                              ) : factor.verdict === "PARTIAL" ? (
-                                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                              ) : (
-                                <XCircle className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
-                              )}
-                              {factor.label}
-                            </span>
-                            <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                              {factor.score}%
-                            </span>
-                          </div>
-                          <Progress
-                            value={factor.score}
-                            size="sm"
-                            color={
-                              factor.verdict === "MATCH"
-                                ? "success"
-                                : factor.verdict === "PARTIAL"
-                                  ? "warning"
-                                  : "error"
-                            }
-                            className="mt-1.5"
-                            label={`${factor.label}: ${factor.score}%`}
-                          />
-                          <p className="mt-1.5 text-[11px] text-muted-foreground">
-                            {factor.evidence}
+                    <motion.div
+                      key={selectedLead.id}
+                      initial={isReducedMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: isReducedMotion ? 0 : 0.16, ease: EASE_OUT }}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                            Why this rank?
                           </p>
-                        </li>
-                      ))}
-                    </ul>
+                          <h4 className="mt-0.5 text-sm font-semibold text-foreground">
+                            {selectedLead.title} at {selectedLead.org}
+                          </h4>
+                        </div>
+                        <Badge variant={selectedLead.bandTone} size="md">
+                          Evidence coverage · {selectedLead.evidencePct}%
+                        </Badge>
+                      </div>
+
+                      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                        {selectedLead.summary}
+                      </p>
+
+                      <ul className="mt-3.5 space-y-2.5">
+                        {selectedLead.factors.map((factor) => (
+                          <li
+                            key={factor.label}
+                            className="rounded-lg border border-border bg-background/60 p-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                                {factor.verdict === "MATCH" ? (
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />
+                                ) : factor.verdict === "PARTIAL" ? (
+                                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                                ) : (
+                                  <XCircle className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
+                                )}
+                                {factor.label}
+                              </span>
+                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                                {factor.score}%
+                              </span>
+                            </div>
+                            <AnimatedProgress
+                              value={factor.score}
+                              size="sm"
+                              color={
+                                factor.verdict === "MATCH"
+                                  ? "success"
+                                  : factor.verdict === "PARTIAL"
+                                    ? "warning"
+                                    : "error"
+                              }
+                              className="mt-1.5"
+                              label={`${factor.label}: ${factor.score}%`}
+                              isReducedMotion={isReducedMotion}
+                            />
+                            <p className="mt-1.5 text-[11px] text-muted-foreground">
+                              {factor.evidence}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </motion.div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                       <span className="text-[11px] text-muted-foreground">
@@ -780,12 +855,14 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                               strokeDasharray={ringCircumference}
                               strokeDashoffset={ringOffset}
                               strokeLinecap="round"
-                              className="transition-[stroke-dashoffset] duration-200 ease-out"
+                              className="transition-[stroke-dashoffset] duration-300 ease-out"
                             />
                           </svg>
-                          <span className="absolute font-mono text-xl font-bold tabular-nums text-foreground">
-                            {tailorMetrics.score}
-                          </span>
+                          <AnimatedNumber
+                            value={tailorMetrics.score}
+                            isReducedMotion={isReducedMotion}
+                            className="absolute font-mono text-xl font-bold tabular-nums text-foreground"
+                          />
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-foreground">
@@ -814,11 +891,12 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                                 {metric.value}%
                               </span>
                             </div>
-                            <Progress
+                            <AnimatedProgress
                               value={metric.value}
                               size="sm"
                               color={metric.value >= 90 ? "success" : "brand"}
                               label={`${metric.label}: ${metric.value}%`}
+                              isReducedMotion={isReducedMotion}
                             />
                           </div>
                         ))}
@@ -969,7 +1047,12 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                     ) : null}
 
                     {session.approved ? (
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-500/30 bg-green-500/8 p-3">
+                      <motion.div
+                        initial={isReducedMotion ? false : { opacity: 0, y: 8, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: isReducedMotion ? 0 : 0.22, ease: EASE_OUT }}
+                        className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-500/30 bg-green-500/8 p-3"
+                      >
                         <p className="flex items-center gap-2 text-xs font-medium text-green-700 dark:text-green-400">
                           <FileCheck2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                           Preparation approved and staged. Nothing was submitted automatically.
@@ -985,7 +1068,7 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                           Open application board
                           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
-                      </div>
+                      </motion.div>
                     ) : (
                       <div className="mt-4 space-y-3">
                         <label className="flex cursor-pointer items-start gap-2.5 text-xs text-foreground">
@@ -1049,12 +1132,13 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="w-28">
-                        <Progress
+                        <AnimatedProgress
                           value={session.submitted ? 3 : 2}
                           max={3}
                           size="md"
                           color={session.submitted ? "success" : "brand"}
                           label="Daily application goal"
+                          isReducedMotion={isReducedMotion}
                         />
                       </div>
                       <Badge variant={session.submitted ? "success" : "info"} size="md">
@@ -1092,7 +1176,11 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
 
                           <div className="space-y-2">
                             {includesActiveLead ? (
-                              <div className="rounded-lg border border-brand-500/70 bg-brand-500/10 p-2.5">
+                              <motion.div
+                                layout={!isReducedMotion}
+                                transition={SPRING_PILL}
+                                className="rounded-lg border border-brand-500/70 bg-brand-500/10 p-2.5"
+                              >
                                 <div className="flex items-center justify-between gap-1.5">
                                   <p className="truncate text-xs font-semibold text-foreground">
                                     {selectedLead.org}
@@ -1133,7 +1221,7 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
                                     </Badge>
                                   )}
                                 </div>
-                              </div>
+                              </motion.div>
                             ) : null}
 
                             {staticCards.map((card) => (
@@ -1195,8 +1283,9 @@ export function InteractiveWalkthrough({ isReducedMotion }: { isReducedMotion: b
               </Button>
             </div>
           </div>
-        </AppFrame>
-      </div>
+          </AppFrame>
+        </div>
+      </ScrollDepthFrame>
     </section>
   )
 }

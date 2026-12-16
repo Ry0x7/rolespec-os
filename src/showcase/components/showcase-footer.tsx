@@ -3,6 +3,7 @@ import { CheckCircle2, Heart } from "lucide-react"
 import { version } from "../../../package.json"
 import { LogoMark } from "@/features/marketing/components/logo-mark"
 import { Badge } from "@/shared/ui/badge"
+import { ScrollReveal } from "./motion-primitives"
 
 const PRODUCT_LINKS = [
   { href: "#pipeline", label: "Interactive demo" },
@@ -34,8 +35,9 @@ export function ShowcaseFooter({
 }) {
   return (
     <footer className="border-t border-border bg-background py-14">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
+      <ScrollReveal>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="space-y-3 md:col-span-5">
             <div className="flex items-center gap-2.5">
               <LogoMark className="h-6 w-6" />
@@ -123,14 +125,15 @@ export function ShowcaseFooter({
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row">
-          <p className="flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />
-            Single-owner and local-first. Zero telemetry.
-          </p>
-          <p>© {new Date().getFullYear()} RoleSpec OS · Personal use only</p>
+          <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row">
+            <p className="flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />
+              Single-owner and local-first. Zero telemetry.
+            </p>
+            <p>© {new Date().getFullYear()} RoleSpec OS · Personal use only</p>
+          </div>
         </div>
-      </div>
+      </ScrollReveal>
     </footer>
   )
 }

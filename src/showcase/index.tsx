@@ -201,15 +201,15 @@ export function ShowcaseApp() {
           </section>
 
           <InteractiveWalkthrough isReducedMotion={isReducedMotion} />
-          <FeatureBento />
-          <BeyondJobs />
+          <FeatureBento isReducedMotion={isReducedMotion} />
+          <BeyondJobs isReducedMotion={isReducedMotion} />
           <ModelMatrix />
-          <QuickstartTabs />
-          <Faq />
+          <QuickstartTabs isReducedMotion={isReducedMotion} />
+          <Faq isReducedMotion={isReducedMotion} />
         </main>
 
         <ShowcaseFooter isReducedMotion={isReducedMotion} onToggleMotion={toggleMotion} />
-        <SupportCard />
+        <SupportCard isReducedMotion={isReducedMotion} />
       </div>
     </MotionConfig>
   )
