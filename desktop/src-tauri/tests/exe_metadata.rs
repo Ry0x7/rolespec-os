@@ -48,12 +48,18 @@ fn cargo_toml_carries_full_winres_metadata() {
 #[test]
 fn tauri_bundle_publisher_is_chryypt() {
     let conf = read("tauri.conf.json");
-    assert!(conf.contains("\"publisher\": \"Chryypt\""), "bundle publisher must be Chryypt");
+    assert!(
+        conf.contains("\"publisher\": \"Chryypt\""),
+        "bundle publisher must be Chryypt"
+    );
     assert!(
         conf.contains("\"copyright\": \"Copyright © 2026 Chryypt. Personal use only.\""),
         "bundle copyright must name Chryypt"
     );
-    assert!(conf.contains("Published by Chryypt."), "longDescription must name Chryypt");
+    assert!(
+        conf.contains("Published by Chryypt."),
+        "longDescription must name Chryypt"
+    );
 }
 
 #[test]
@@ -68,7 +74,10 @@ fn nsis_company_name_is_chryypt() {
 #[test]
 fn no_stale_publisher_name_anywhere() {
     for rel in ["Cargo.toml", "tauri.conf.json", "installer-hooks.nsh"] {
-        assert!(!read(rel).contains("Chryypt Inc"), "{rel} still names a different publisher");
+        assert!(
+            !read(rel).contains("Chryypt Inc"),
+            "{rel} still names a different publisher"
+        );
     }
 }
 
@@ -91,7 +100,16 @@ fn version_is_synced_across_manifests() {
 
     let parts: Vec<&str> = cargo_version.split('.').collect();
     assert_eq!(parts.len(), 3, "cargo version must be semver X.Y.Z");
-    assert!(parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit())), "semver parts must be numeric");
-    assert_eq!(tauri_version, cargo_version, "tauri.conf.json version must match Cargo.toml");
-    assert_eq!(root_version, cargo_version, "root package.json version must match Cargo.toml");
+    assert!(
+        parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit())),
+        "semver parts must be numeric"
+    );
+    assert_eq!(
+        tauri_version, cargo_version,
+        "tauri.conf.json version must match Cargo.toml"
+    );
+    assert_eq!(
+        root_version, cargo_version,
+        "root package.json version must match Cargo.toml"
+    );
 }
