@@ -2,7 +2,7 @@
 
 ![RoleSpec OS: a private, local-first job-search workspace](screenshots/banner-2.1.webp)
 
-A private workspace for finding work of any kind, on your own computer. Build resumes, check them against job posts, find jobs and client leads, and track applications. Published by **Chryypt Inc**.
+A private workspace for finding work of any kind, on your own computer. Build resumes, check them against job posts, find jobs and client leads, and track applications. Published by **Chryypt**.
 
 [Website](https://www.rolespec.cv/) · [Download for Windows](https://github.com/Ry0x7/rolespec-os/releases/latest) · [Issues](https://github.com/Ry0x7/rolespec-os/issues) · [Personal-use license](LICENSE) · [Sponsor on GitHub](https://github.com/sponsors/Ry0x7) · [Support on Ko-fi](https://ko-fi.com/ry0x7)
 

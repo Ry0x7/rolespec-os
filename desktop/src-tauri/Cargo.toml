@@ -1,12 +1,20 @@
 [package]
 name = "rolespec-desktop"
 version = "2.3.0"
-description = "RoleSpec OS desktop shell by Chryypt Inc"
-authors = ["Chryypt Inc"]
+description = "RoleSpec OS desktop shell by Chryypt"
+authors = ["Chryypt"]
 homepage = "https://www.rolespec.cv"
 license-file = "../../LICENSE"
 edition = "2021"
 rust-version = "1.77"
+
+[package.metadata.tauri-winres]
+OriginalFilename = "RoleSpec.exe"
+InternalName = "RoleSpec"
+FileDescription = "RoleSpec OS - a private job-search workspace"
+ProductName = "RoleSpec"
+CompanyName = "Chryypt"
+LegalCopyright = "Copyright © 2026 Chryypt"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
