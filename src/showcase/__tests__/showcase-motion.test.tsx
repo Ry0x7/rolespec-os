@@ -54,8 +54,9 @@ describe("ShowcaseApp motion preferences and SEO shell regression", () => {
 
     const heroHeading = document.getElementById("hero-heading")
     expect(heroHeading).toBeTruthy()
-    // Hero entrance must not be skipped via `initial={false}` when #seo-shell is present
-    expect(heroHeading?.style.opacity).toBe("0")
+    // Hero entrance must not be skipped via `initial={false}` when #seo-shell is present.
+    // framer-motion 15 renders a starting opacity of 0 as 0.001 so browsers count it as painted.
+    expect(heroHeading?.style.opacity).toBe("0.001")
   })
 
   it("omits scroll progress bar and sets html.reduce-motion when reduced motion is enabled", () => {
