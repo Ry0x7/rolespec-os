@@ -6,6 +6,7 @@ import type { DiscoveryCandidate } from "../../actions/discovery.actions"
 
 const runDiscovery = vi.fn()
 const saveDiscoveredJob = vi.fn()
+const saveDiscoveredJobs = vi.fn()
 const addJobByUrl = vi.fn()
 const replace = vi.fn()
 
@@ -17,6 +18,7 @@ vi.mock("../../actions/discovery.actions", () => ({
   runDiscovery: (...args: unknown[]) => runDiscovery(...args),
   addJobByUrl: (...args: unknown[]) => addJobByUrl(...args),
   saveDiscoveredJob: (...args: unknown[]) => saveDiscoveredJob(...args),
+  saveDiscoveredJobs: (...args: unknown[]) => saveDiscoveredJobs(...args),
   probeCompanyBoards: vi.fn(),
 }))
 
@@ -115,7 +117,7 @@ async function renderWithResults() {
       marketCountry={null}
     />
   )
-  fireEvent.click(screen.getByRole("button", { name: "Search" }))
+  fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
   await screen.findByText("Paid Role")
 }
 
@@ -151,5 +153,84 @@ describe("discovery compensation filters", () => {
     expect(screen.queryByRole("heading", { name: /Needs more info/ })).toBeNull()
     expect(screen.getByText("Mystery Pay")).toBeTruthy()
     expect(replace).toHaveBeenLastCalledWith("/discovery", { scroll: false })
+  })
+
+  it("preserves server ranking order by default via RELEVANCE sort until the user selects another sort", async () => {
+    const serverRanked: DiscoveryCandidate[] = [
+      candidate({
+        externalId: "strong-fit",
+        title: "Strong Fit Lower Value",
+        companyName: "Alpha",
+        opportunityValue: { ...VALUE, score: 55, grade: "DECENT" },
+      }),
+      candidate({
+        externalId: "weak-fit",
+        title: "Weak Fit Higher Value",
+        companyName: "Beta",
+        opportunityValue: { ...VALUE, score: 95, grade: "STRONG" },
+      }),
+    ]
+    runDiscovery.mockResolvedValue({ candidates: serverRanked, sources: [] })
+    render(
+      <DiscoveryView
+        queries={["Frontend Engineer"]}
+        activeTargetRoleCount={1}
+        atsWatchlist={{ greenhouse: [], lever: [], ashby: [], bamboohr: [], freshteam: [], workday: [] }}
+        requiresSponsorship={false}
+        marketCountry={null}
+      />
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
+    await screen.findByText("Strong Fit Lower Value")
+
+    const titlesBefore = screen
+      .getAllByText(/Fit .* Value/)
+      .map((node) => node.textContent)
+    expect(titlesBefore).toEqual(["Strong Fit Lower Value", "Weak Fit Higher Value"])
+
+    // Switching explicitly to Best value re-orders by opportunityValue.score.
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }))
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "BEST_VALUE" } })
+
+    const titlesAfter = screen
+      .getAllByText(/Fit .* Value/)
+      .map((node) => node.textContent)
+    expect(titlesAfter).toEqual(["Weak Fit Higher Value", "Strong Fit Lower Value"])
+  })
+
+  it("infers experience level from title so Experience filter matches Senior roles", async () => {
+    const seniorAndMid: DiscoveryCandidate[] = [
+      candidate({
+        externalId: "sr",
+        title: "Senior Frontend Engineer",
+        companyName: "Alpha",
+        opportunityValue: VALUE,
+      }),
+      candidate({
+        externalId: "jr",
+        title: "Junior Frontend Engineer",
+        companyName: "Beta",
+        opportunityValue: VALUE,
+      }),
+    ]
+    runDiscovery.mockResolvedValue({ candidates: seniorAndMid, sources: [] })
+    render(
+      <DiscoveryView
+        queries={["Frontend Engineer"]}
+        activeTargetRoleCount={1}
+        atsWatchlist={{ greenhouse: [], lever: [], ashby: [], bamboohr: [], freshteam: [], workday: [] }}
+        requiresSponsorship={false}
+        marketCountry={null}
+      />
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
+    await screen.findByText("Senior Frontend Engineer")
+
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }))
+    fireEvent.change(screen.getByLabelText("Experience"), { target: { value: "SENIOR" } })
+
+    expect(screen.getByText("Senior Frontend Engineer")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: /Needs more info/ })).toBeNull()
+    expect(screen.getByTestId("excluded-postings").textContent).toContain("Junior Frontend Engineer")
   })
 })

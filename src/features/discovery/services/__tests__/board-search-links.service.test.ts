@@ -3,6 +3,8 @@ import { describe, it, expect } from "vitest"
 import {
   MAX_BOARD_KEYWORDS,
   buildBoardSearchLinks,
+  resolveBoardCountry,
+  resolveIndeedFront,
   type BoardSearchInput,
   type BoardSearchLink,
 } from "../board-search-links.service"
@@ -213,18 +215,83 @@ describe("buildBoardSearchLinks", () => {
     expect(params(jobStreet.url).get("keywords")).toBe("Data Analyst")
   })
 
-  it("sends a free-text legacy location as-is, with Indeed on www and no JobStreet", () => {
-    const links = buildBoardSearchLinks(input({ locations: ["Makati City"] }))
+  it.each([
+    "Manila, Philippines",
+    "Cebu City",
+    "Makati, Metro Manila",
+    "Makati City",
+    "BGC, Taguig",
+    "Davao",
+    "Quezon City",
+    "NCR",
+  ])("routes Philippine city and formatted location %s to ph.indeed.com and ph.jobstreet.com", (location) => {
+    const links = buildBoardSearchLinks(input({ locations: [location] }))
+
+    expect(links.map((l) => l.board)).toEqual(["LINKEDIN", "INDEED", "JOBSTREET"])
+    const linkedIn = link(links, "LINKEDIN")
+    expect(linkedIn.location).toBe(location)
+    expect(params(linkedIn.url).get("location")).toBe(location)
+
+    const indeed = link(links, "INDEED")
+    expect(indeed.label).toBe("Indeed (PH)")
+    expect(new URL(indeed.url).host).toBe("ph.indeed.com")
+    expect(params(indeed.url).get("l")).toBe(location)
+    expect(indeed.location).toBe(location)
+
+    const jobStreet = link(links, "JOBSTREET")
+    expect(jobStreet.label).toBe("JobStreet (PH)")
+    expect(new URL(jobStreet.url).host).toBe("ph.jobstreet.com")
+  })
+
+  it.each([
+    ["Central, Singapore", "sg.indeed.com", "Indeed (SG)", "sg.jobstreet.com"],
+    ["Kuala Lumpur, Malaysia", "malaysia.indeed.com", "Indeed (MY)", "my.jobstreet.com"],
+    ["Kuala Lumpur", "malaysia.indeed.com", "Indeed (MY)", "my.jobstreet.com"],
+    ["Jakarta, Indonesia", "id.indeed.com", "Indeed (ID)", "id.jobstreet.com"],
+    ["London, UK", "uk.indeed.com", "Indeed (UK)", null],
+    ["London, Ontario", "ca.indeed.com", "Indeed (CA)", null],
+    ["Toronto, Canada", "ca.indeed.com", "Indeed (CA)", null],
+    ["Sydney, Australia", "au.indeed.com", "Indeed (AU)", null],
+    ["Berlin, Germany", "de.indeed.com", "Indeed (DE)", null],
+    ["München", "de.indeed.com", "Indeed (DE)", null],
+    ["Bengaluru, India", "in.indeed.com", "Indeed (IN)", null],
+    ["New York, US", "www.indeed.com", "Indeed", null],
+    ["Philadelphia, PA", "www.indeed.com", "Indeed", null],
+  ])(
+    "routes formatted international location %s to %s",
+    (location, indeedHost, indeedLabel, jobStreetHost) => {
+      const links = buildBoardSearchLinks(input({ locations: [location] }))
+
+      const indeed = link(links, "INDEED")
+      expect(new URL(indeed.url).host).toBe(indeedHost)
+      expect(indeed.label).toBe(indeedLabel)
+      expect(params(indeed.url).get("l")).toBe(location)
+
+      const jobStreet = links.find((l) => l.board === "JOBSTREET")
+      expect(jobStreet ? new URL(jobStreet.url).host : null).toBe(jobStreetHost)
+    }
+  )
+
+  it("sends a free-text location outside supported countries as-is, with Indeed on www and no JobStreet", () => {
+    const links = buildBoardSearchLinks(input({ locations: ["Tokyo, Japan"] }))
 
     expect(links.map((l) => l.board)).toEqual(["LINKEDIN", "INDEED"])
     const linkedIn = link(links, "LINKEDIN")
-    expect(linkedIn.location).toBe("Makati City")
-    expect(params(linkedIn.url).get("location")).toBe("Makati City")
+    expect(linkedIn.location).toBe("Tokyo, Japan")
+    expect(params(linkedIn.url).get("location")).toBe("Tokyo, Japan")
 
     const indeed = link(links, "INDEED")
     expect(new URL(indeed.url).host).toBe("www.indeed.com")
-    expect(params(indeed.url).get("l")).toBe("Makati City")
-    expect(indeed.location).toBe("Makati City")
+    expect(params(indeed.url).get("l")).toBe("Tokyo, Japan")
+    expect(indeed.location).toBe("Tokyo, Japan")
+  })
+
+  it("exports country and Indeed host resolvers for shared link builders", () => {
+    expect(resolveBoardCountry("Manila, Philippines")).toBe("PH")
+    expect(resolveBoardCountry("London, UK")).toBe("UK")
+    expect(resolveBoardCountry("Philadelphia, PA")).toBeNull()
+    expect(resolveIndeedFront("Cebu City")).toEqual({ host: "ph.indeed.com", code: "PH" })
+    expect(resolveIndeedFront("Tokyo, Japan")).toBeNull()
   })
 
   it("sends no location when the profile has none", () => {

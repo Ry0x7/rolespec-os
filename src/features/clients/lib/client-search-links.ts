@@ -1,3 +1,9 @@
+import {
+  resolveBoardCountry,
+  resolveIndeedFront,
+  type BoardCountryCode,
+} from "@/features/discovery/services/board-search-links.service"
+
 import type { ClientService } from "../data/services"
 import type { ClientArrangement } from "./lead-score"
 
@@ -7,10 +13,11 @@ import type { ClientArrangement } from "./lead-score"
  * built through `URL`/`URLSearchParams`, and only the service's own search
  * phrase and the user's chosen location are sent.
  *
- * The URL shapes were opened live on 2026-11-27: Upwork's `nx/search/jobs?q=`
- * and Freelancer's `/job-search/{slug}/` both return filtered results without
- * signing in. LinkedIn, X and Facebook need the user's own sign-in; the link
- * says so instead of pretending to be a public search.
+ * Upwork's `nx/search/jobs?q=` and Freelancer's `/jobs/?keyword=` both return
+ * filtered results without signing in, and work reliably for custom phrases too
+ * (unlike `/job-search/{slug}/`, which silently drops non-directory slugs to an
+ * unfiltered page). LinkedIn and X need the user's own sign-in; the link says
+ * so instead of pretending to be a public search.
  */
 
 export type ClientLinkKind = "MARKETPLACE" | "HIRING_POSTS" | "LOCAL"
@@ -19,6 +26,13 @@ export const CLIENT_LINK_KIND_LABELS: Record<ClientLinkKind, string> = {
   MARKETPLACE: "Freelance marketplaces",
   HIRING_POSTS: "Hiring posts on social media",
   LOCAL: "Local businesses to pitch",
+}
+
+const JOBSTREET_HOSTS: Partial<Record<BoardCountryCode, string>> = {
+  PH: "ph.jobstreet.com",
+  SG: "sg.jobstreet.com",
+  MY: "my.jobstreet.com",
+  ID: "id.jobstreet.com",
 }
 
 export interface ClientSearchLink {
@@ -35,7 +49,7 @@ function slug(value: string): string {
   return value
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
 }
@@ -66,17 +80,16 @@ export function buildClientSearchLinks(input: {
       signInRequired: false,
     })
 
-    const freelancerSlug = slug(phrase)
-    if (freelancerSlug) {
-      links.push({
-        id: "freelancer",
-        kind: "MARKETPLACE",
-        label: "Freelancer.com",
-        hint: `Open projects for “${phrase}”`,
-        url: `https://www.freelancer.com/job-search/${freelancerSlug}/`,
-        signInRequired: false,
-      })
-    }
+    const freelancer = new URL("https://www.freelancer.com/jobs/")
+    freelancer.searchParams.set("keyword", phrase)
+    links.push({
+      id: "freelancer",
+      kind: "MARKETPLACE",
+      label: "Freelancer.com",
+      hint: `Open projects for “${phrase}”`,
+      url: freelancer.toString(),
+      signInRequired: false,
+    })
 
     const onlinejobs = new URL("https://www.onlinejobs.ph/jobseekers/jobsearch")
     onlinejobs.searchParams.set("jobkeyword", phrase)
@@ -91,7 +104,7 @@ export function buildClientSearchLinks(input: {
   }
 
   // People announce they are hiring in posts long before a job ad exists.
-  const hiringQuery = `${quoted(`hiring`)} ${quoted(phrase)}${location && input.arrangement === "ONSITE" ? ` ${quoted(location)}` : ""}`
+  const hiringQuery = `${quoted("hiring")} ${quoted(phrase)}${location && input.arrangement === "ONSITE" ? ` ${quoted(location)}` : ""}`
   const linkedin = new URL("https://www.linkedin.com/search/results/content/")
   linkedin.searchParams.set("keywords", hiringQuery)
   linkedin.searchParams.set("sortBy", '"date_posted"')
@@ -131,31 +144,61 @@ export function buildClientSearchLinks(input: {
 
   if (input.arrangement !== "REMOTE") {
     const near = location ? ` near ${location}` : " near me"
-    for (const prospect of input.service.localProspects.slice(0, 3)) {
+    if (input.service.localProspects.length > 0) {
+      for (const prospect of input.service.localProspects.slice(0, 3)) {
+        const maps = new URL("https://www.google.com/maps/search/")
+        maps.searchParams.set("api", "1")
+        maps.searchParams.set("query", `${prospect}${near}`)
+        links.push({
+          id: `maps-${slug(prospect)}`,
+          kind: "LOCAL",
+          label: `${prospect.charAt(0).toUpperCase()}${prospect.slice(1)}${near}`,
+          hint: `Local businesses that often buy ${input.service.label.toLowerCase()}`,
+          url: maps.toString(),
+          signInRequired: false,
+        })
+      }
+    } else {
       const maps = new URL("https://www.google.com/maps/search/")
       maps.searchParams.set("api", "1")
-      maps.searchParams.set("query", `${prospect}${near}`)
+      maps.searchParams.set("query", `${phrase}${near}`)
       links.push({
-        id: `maps-${slug(prospect)}`,
+        id: "maps-custom-local",
         kind: "LOCAL",
-        label: `${prospect.charAt(0).toUpperCase()}${prospect.slice(1)}${near}`,
-        hint: `Local businesses that often buy ${input.service.label.toLowerCase()}`,
+        label: `${phrase}${near}`,
+        hint: "Search local businesses and prospects on Google Maps",
         url: maps.toString(),
         signInRequired: false,
       })
     }
 
-    const indeed = new URL("https://www.indeed.com/jobs")
+    const countryCode = resolveBoardCountry(location)
+    const indeedFront = resolveIndeedFront(location)
+    const indeed = new URL(`https://${indeedFront?.host ?? "www.indeed.com"}/jobs`)
     indeed.searchParams.set("q", `${phrase} part time OR contract`)
     if (location) indeed.searchParams.set("l", location)
     links.push({
       id: "indeed-local",
       kind: "LOCAL",
-      label: "Indeed",
+      label: indeedFront ? `Indeed (${indeedFront.code})` : "Indeed",
       hint: location ? `Part-time and contract work in ${location}` : "Part-time and contract work",
       url: indeed.toString(),
       signInRequired: false,
     })
+
+    const jobstreetHost = countryCode ? JOBSTREET_HOSTS[countryCode] : undefined
+    if (jobstreetHost && countryCode) {
+      const jobstreet = new URL(`https://${jobstreetHost}/jobs`)
+      jobstreet.searchParams.set("keywords", phrase)
+      links.push({
+        id: "jobstreet-local",
+        kind: "LOCAL",
+        label: `JobStreet (${countryCode})`,
+        hint: location ? `Local and contract listings in ${location}` : "Local and contract listings",
+        url: jobstreet.toString(),
+        signInRequired: false,
+      })
+    }
   }
 
   return links

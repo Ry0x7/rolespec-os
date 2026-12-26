@@ -95,6 +95,7 @@ import {
   probeCompanyBoards,
   runDiscovery,
   saveDiscoveredJob,
+  saveDiscoveredJobs,
 } from "../discovery.actions"
 
 function rawPosting(overrides: Record<string, unknown> = {}) {
@@ -338,17 +339,237 @@ describe("runDiscovery", () => {
     delete adapter.isConfigured
   })
 
-  it("hands every adapter the user's own ATS watchlist", async () => {
+  it("hands every adapter the user's own ATS watchlist, runId, country and reportStatus", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [{ title: "Frontend Engineer", priority: 0, active: true }],
+      locations: ["Makati, Philippines"],
+    })
+
     await runDiscovery()
 
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: "user-1" },
       select: { preferences: true },
     })
-    expect(mockSearch.mock.calls[0]?.[2]).toEqual({
+    expect(mockSearch.mock.calls[0]?.[2]).toMatchObject({
       // The stored row predates Ashby, so that list arrives empty.
-      atsWatchlist: { greenhouse: ["gitlab"], lever: [], ashby: [], bamboohr: [], freshteam: [], workday: [] },
+      atsWatchlist: {
+        greenhouse: ["gitlab"],
+        lever: [],
+        ashby: [],
+        bamboohr: [],
+        freshteam: [],
+        workday: [],
+      },
+      runId: expect.any(String),
+      country: "PH",
+      reportStatus: expect.any(Function),
     })
+  })
+
+  it("shares one runId across queries in the same run and rotates it on the next run", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [
+        { title: "Frontend Engineer", priority: 0, active: true },
+        { title: "Backend Engineer", priority: 1, active: true },
+      ],
+    })
+
+    await runDiscovery()
+    const run1First = mockSearch.mock.calls[0]?.[2]?.runId
+    const run1Second = mockSearch.mock.calls[1]?.[2]?.runId
+
+    expect(run1First).toBeTruthy()
+    expect(run1Second).toBe(run1First)
+
+    await runDiscovery()
+    const run2First = mockSearch.mock.calls[2]?.[2]?.runId
+    expect(run2First).toBeTruthy()
+    expect(run2First).not.toBe(run1First)
+  })
+
+  it("folds adapter-reported error and skipped statuses honestly", async () => {
+    mockSearch.mockImplementationOnce(async (_q, _sig, ctx) => {
+      ctx?.reportStatus?.("remotive", "error", "http-500")
+      return []
+    })
+
+    const errorRun = await runDiscovery()
+    expect("sources" in errorRun && errorRun.sources[0]).toMatchObject({
+      provider: "remotive",
+      count: 0,
+      status: "error",
+      detail: "http-500",
+    })
+
+    mockSearch.mockImplementationOnce(async (_q, _sig, ctx) => {
+      ctx?.reportStatus?.("remotive", "skipped", "unconfigured")
+      return []
+    })
+
+    const skippedRun = await runDiscovery()
+    expect("sources" in skippedRun && skippedRun.sources[0]).toMatchObject({
+      provider: "remotive",
+      count: 0,
+      status: "skipped",
+      detail: "unconfigured",
+    })
+  })
+
+  it("keeps provider status ok when query 1 succeeds and query 2 skips (e.g. crawl delay)", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [
+        { title: "Frontend Engineer", priority: 0, active: true },
+        { title: "Backend Engineer", priority: 1, active: true },
+      ],
+    })
+    mockSearch
+      .mockImplementationOnce(async (_q, _sig, ctx) => {
+        ctx?.reportStatus?.("remotive", "ok")
+        return [rawPosting()]
+      })
+      .mockImplementationOnce(async (_q, _sig, ctx) => {
+        ctx?.reportStatus?.("remotive", "skipped", "crawl-delay")
+        return []
+      })
+
+    const result = await runDiscovery()
+    expect("sources" in result && result.sources[0]).toMatchObject({
+      provider: "remotive",
+      count: 1,
+      status: "ok",
+    })
+    expect("sources" in result && result.sources[0]?.detail).toBeUndefined()
+  })
+
+  it("reports worst-wins error when one query succeeds and another fails via reportStatus", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [
+        { title: "Frontend Engineer", priority: 0, active: true },
+        { title: "Backend Engineer", priority: 1, active: true },
+      ],
+    })
+    mockSearch
+      .mockImplementationOnce(async (_q, _sig, ctx) => {
+        ctx?.reportStatus?.("remotive", "ok")
+        return [rawPosting()]
+      })
+      .mockImplementationOnce(async (_q, _sig, ctx) => {
+        ctx?.reportStatus?.("remotive", "error", "soft-404")
+        return []
+      })
+
+    const result = await runDiscovery()
+    expect("sources" in result && result.sources[0]).toMatchObject({
+      provider: "remotive",
+      count: 1,
+      status: "error",
+      detail: "soft-404",
+    })
+  })
+
+  it("passes extracted requirementFlags into ranking so AUTHORIZATION factor scores accurately", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [{ title: "Frontend Engineer", priority: 0, active: true }],
+      requiresSponsorship: true,
+    })
+    mockSearch.mockResolvedValue([
+      rawPosting({
+        externalId: "sponsors",
+        url: "https://example.com/jobs/sponsors",
+        description: "We offer visa sponsorship for qualified frontend engineers.",
+      }),
+      rawPosting({
+        externalId: "no-sponsor",
+        url: "https://example.com/jobs/no-sponsor",
+        description: "We are unable to offer visa sponsorship for this role.",
+      }),
+    ])
+
+    const result = await runDiscovery()
+    const candidates = "candidates" in result ? result.candidates : []
+    const sponsors = candidates.find((c) => c.externalId === "sponsors")
+    const noSponsor = candidates.find((c) => c.externalId === "no-sponsor")
+
+    expect(
+      sponsors?.ranking?.factors.find((factor) => factor.id === "AUTHORIZATION")?.state
+    ).toBe("MATCH")
+    expect(
+      noSponsor?.ranking?.factors.find((factor) => factor.id === "AUTHORIZATION")?.state
+    ).toBe("MISMATCH")
+  })
+
+  it("runs an ad-hoc customQuery without modifying Career Profile or capping matching roles as WEAK", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [{ title: "Frontend Engineer", priority: 0, active: true }],
+      workModes: ["REMOTE"],
+      capabilities: [{ name: "Notion", confirmed: true }],
+    })
+    mockSearch.mockResolvedValue([
+      rawPosting({
+        externalId: "va-1",
+        title: "Virtual Assistant",
+        url: "https://example.com/jobs/va-1",
+        location: "Worldwide",
+        workTypeHint: "remote",
+        description: "Organize calendars and workflows in Notion for a small remote team.",
+      }),
+    ])
+
+    const result = await runDiscovery({
+      customQuery: { role: "  Virtual Assistant ", keywords: ["Notion", "Calendar"] },
+    })
+
+    expect("error" in result).toBe(false)
+    if ("error" in result) return
+    expect(mockSearch).toHaveBeenCalledTimes(1)
+    expect(mockSearch.mock.calls[0]?.[0]).toEqual({
+      role: "Virtual Assistant",
+      keywords: ["Notion", "Calendar"],
+    })
+    expect(result.queries).toEqual(["Virtual Assistant"])
+    expect(result.customQuery).toEqual({
+      role: "Virtual Assistant",
+      keywords: ["Notion", "Calendar"],
+    })
+    expect(result.candidates[0]?.qualification.worthIt.reasons).not.toContain(
+      "Title doesn't match your target roles."
+    )
+    expect(result.candidates[0]?.qualification.verdict).not.toBe("WEAK")
+  })
+
+  it("allows customQuery even when the profile has zero active target roles", async () => {
+    mockLoadCareerProfile.mockResolvedValue({
+      targetRoles: [],
+    })
+    mockSearch.mockResolvedValue([
+      rawPosting({ externalId: "devops-1", title: "DevOps Engineer" }),
+    ])
+
+    const result = await runDiscovery({
+      customQuery: { role: "DevOps Engineer" },
+    })
+
+    expect("error" in result).toBe(false)
+    if ("error" in result) return
+    expect(mockSearch).toHaveBeenCalledTimes(1)
+    expect(result.candidates).toHaveLength(1)
+  })
+
+  it("rejects invalid customQuery inputs before spending rate limit", async () => {
+    expect(await runDiscovery({ customQuery: { role: "   " } })).toEqual({
+      error: "Enter a role to search",
+    })
+    expect(
+      await runDiscovery({ customQuery: { role: "x".repeat(101) } })
+    ).toMatchObject({ error: expect.stringContaining("100") })
+    expect(
+      await runDiscovery({
+        customQuery: { role: "Engineer", keywords: ["a", "b", "c", "d", "e", "f", "g"] },
+      })
+    ).toMatchObject({ error: expect.stringContaining("6") })
+    expect(mockConsumeRateLimit).not.toHaveBeenCalled()
+    expect(mockSearch).not.toHaveBeenCalled()
   })
 
   it("falls back to the default watchlist when the preferences read fails", async () => {
@@ -357,8 +578,11 @@ describe("runDiscovery", () => {
     const result = await runDiscovery()
 
     expect("candidates" in result).toBe(true)
-    expect(mockSearch.mock.calls[0]?.[2]).toEqual({
+    expect(mockSearch.mock.calls[0]?.[2]).toMatchObject({
       atsWatchlist: DEFAULT_PREFERENCES.atsWatchlist,
+      runId: expect.any(String),
+      country: null,
+      reportStatus: expect.any(Function),
     })
   })
 
@@ -1020,14 +1244,20 @@ describe("saveDiscoveredJob", () => {
     )
   })
 
-  it("keeps a free-text salary in the notes and parses it onto the posting", async () => {
-    await saveDiscoveredJob({ ...SAVE_INPUT, salaryText: "$80k - $100k" })
+  it("keeps a free-text salary in the notes and parses it with POSTING_TEXT provenance", async () => {
+    await saveDiscoveredJob({
+      ...SAVE_INPUT,
+      salaryText: "$80k - $100k",
+      jobType: "CONTRACT",
+    })
 
     expect(mockPrisma.jobApplication.create.mock.calls[0][0].data.notes).toBe(
       "Salary (as posted): $80k - $100k"
     )
     const job = mockPrisma.job.create.mock.calls[0][0].data
     expect(job.salaryText).toBe("$80k - $100k")
+    expect(job.salaryProvenance).toBe("POSTING_TEXT")
+    expect(job.jobType).toBe("CONTRACT")
     expect(Number(job.salaryMin)).toBe(80000)
     expect(Number(job.salaryMax)).toBe(100000)
   })
@@ -1038,6 +1268,89 @@ describe("saveDiscoveredJob", () => {
     expect(await saveDiscoveredJob(SAVE_INPUT)).toEqual({
       error: "Something went wrong. Please try again.",
     })
+  })
+})
+
+describe("saveDiscoveredJobs", () => {
+  const item = (index: number) => ({
+    ...SAVE_INPUT,
+    externalId: String(index),
+    title: `Frontend Engineer ${index}`,
+    url: `https://example.com/jobs/${index}?utm_source=x`,
+    salaryText: "$80k - $100k",
+    jobType: "FULL_TIME" as const,
+  })
+
+  it("refuses without a session", async () => {
+    mockAuth.mockResolvedValue(null)
+
+    expect(await saveDiscoveredJobs([item(1)])).toEqual({ error: "Unauthorized" })
+    expect(mockConsumeRateLimit).not.toHaveBeenCalled()
+    expect(mockPrisma.job.create).not.toHaveBeenCalled()
+  })
+
+  it("rejects empty arrays and batches above 25 before spending rate limit", async () => {
+    expect(await saveDiscoveredJobs([])).toMatchObject({ error: expect.any(String) })
+    const tooMany = Array.from({ length: 26 }, (_, i) => item(i + 1))
+    expect(await saveDiscoveredJobs(tooMany)).toMatchObject({
+      error: expect.stringContaining("25"),
+    })
+    expect(mockConsumeRateLimit).not.toHaveBeenCalled()
+  })
+
+  it("refuses when the batch save rate limit is spent", async () => {
+    mockConsumeRateLimit.mockResolvedValue(false)
+
+    expect(await saveDiscoveredJobs([item(1)])).toEqual({
+      error: "Too many attempts. Please try again later.",
+    })
+    expect(mockPrisma.job.create).not.toHaveBeenCalled()
+  })
+
+  it("saves a batch sequentially, preserves POSTING_TEXT provenance, and revalidates once", async () => {
+    mockPrisma.job.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: "job-row-existing",
+        applications: [{ id: "app-existing" }],
+      })
+      .mockResolvedValueOnce(null)
+    mockPrisma.jobApplication.create
+      .mockResolvedValueOnce({ id: "app-1" })
+      .mockResolvedValueOnce({ id: "app-3" })
+
+    const result = await saveDiscoveredJobs([item(1), item(2), item(3)])
+
+    expect(result).toEqual({
+      saved: [
+        { key: "https://example.com/jobs/1", id: "app-1", duplicate: false },
+        { key: "https://example.com/jobs/2", id: "app-existing", duplicate: true },
+        { key: "https://example.com/jobs/3", id: "app-3", duplicate: false },
+      ],
+      failed: 0,
+    })
+    expect(mockRevalidatePath).toHaveBeenCalledTimes(1)
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/jobs")
+    // One profile lookup shared across all items in the batch.
+    expect(mockPrisma.careerProfile.findUnique).toHaveBeenCalledTimes(1)
+    expect(mockPrisma.job.create.mock.calls[0]?.[0]?.data).toMatchObject({
+      salaryProvenance: "POSTING_TEXT",
+      jobType: "FULL_TIME",
+    })
+  })
+
+  it("counts individual write failures without aborting the rest of the batch", async () => {
+    mockPrisma.jobApplication.create
+      .mockRejectedValueOnce(new Error("db blip"))
+      .mockResolvedValueOnce({ id: "app-2" })
+
+    const result = await saveDiscoveredJobs([item(1), item(2)])
+
+    expect(result).toEqual({
+      saved: [{ key: "https://example.com/jobs/2", id: "app-2", duplicate: false }],
+      failed: 1,
+    })
+    expect(mockRevalidatePath).toHaveBeenCalledTimes(1)
   })
 })
 

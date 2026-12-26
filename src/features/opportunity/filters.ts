@@ -29,11 +29,19 @@ export type QuickPresetId =
   | "CUSTOM"
 
 export type OpportunitySortKey =
+  | "RELEVANCE"
   | "BEST_VALUE"
   | "PAY_DESC"
   | "EASIEST"
   | "FRESHEST"
   | "NEWEST"
+
+export interface FilterCriteriaOptions {
+  /** Screen-level default sort when the URL omits `vsort` (defaults to `BEST_VALUE`). */
+  defaultSort?: OpportunitySortKey
+}
+
+export type FilterParamsOptions = OpportunityFilterCriteria | FilterCriteriaOptions
 
 export type RemoteEligibility = "ANY" | "REMOTE" | "REMOTE_OR_HYBRID"
 
@@ -73,6 +81,15 @@ export const DEFAULT_CRITERIA: OpportunityFilterCriteria = {
   requireKnownPay: false,
   minWorkload: null,
   sort: "BEST_VALUE",
+}
+
+/** Returns the default filter criteria with an optional screen-specific default sort. */
+export function defaultCriteria(
+  defaultSort: OpportunitySortKey = DEFAULT_CRITERIA.sort
+): OpportunityFilterCriteria {
+  return defaultSort === DEFAULT_CRITERIA.sort
+    ? { ...DEFAULT_CRITERIA }
+    : { ...DEFAULT_CRITERIA, sort: defaultSort }
 }
 
 export interface QuickPreset {
@@ -306,6 +323,10 @@ export function sortOpportunities(
   /** Pay ordering never crosses currencies; this one is listed first. */
   currency: CurrencyCode | null = null
 ): FilterableOpportunity[] {
+  // Preserve the caller's server-ranked order (e.g. Fit → MarketFit →
+  // Confidence → BM25 in Discovery) without re-sorting by Opportunity Value.
+  if (sort === "RELEVANCE") return [...items]
+
   const withValue = (item: FilterableOpportunity) => item.value?.score ?? null
   const midpointOf = (item: FilterableOpportunity) => salaryMidpoint(item)
 
@@ -355,16 +376,23 @@ export function sortOpportunities(
   })
 }
 
-export function criteriaForPreset(preset: QuickPresetId): OpportunityFilterCriteria {
-  if (preset === "CUSTOM") return { ...DEFAULT_CRITERIA }
+export function criteriaForPreset(
+  preset: QuickPresetId,
+  options?: FilterCriteriaOptions
+): OpportunityFilterCriteria {
+  const defaults = defaultCriteria(options?.defaultSort)
+  if (preset === "CUSTOM" || preset === "BEST_OVERALL") return defaults
   const definition = QUICK_PRESETS.find((candidate) => candidate.id === preset)
-  return { ...DEFAULT_CRITERIA, ...(definition?.criteria ?? {}) }
+  return { ...defaults, ...(definition?.criteria ?? {}) }
 }
 
 /** The preset that currently describes the criteria, or CUSTOM. */
-export function presetForCriteria(criteria: OpportunityFilterCriteria): QuickPresetId {
+export function presetForCriteria(
+  criteria: OpportunityFilterCriteria,
+  options?: FilterCriteriaOptions
+): QuickPresetId {
   for (const preset of QUICK_PRESETS) {
-    const expected = criteriaForPreset(preset.id)
+    const expected = criteriaForPreset(preset.id, options)
     if (JSON.stringify(normalizeForCompare(expected)) === JSON.stringify(normalizeForCompare(criteria))) {
       return preset.id
     }
@@ -395,7 +423,14 @@ const PARAMS = {
   sort: "vsort",
 } as const
 
-const SORTS: OpportunitySortKey[] = ["BEST_VALUE", "PAY_DESC", "EASIEST", "FRESHEST", "NEWEST"]
+const SORTS: OpportunitySortKey[] = [
+  "RELEVANCE",
+  "BEST_VALUE",
+  "PAY_DESC",
+  "EASIEST",
+  "FRESHEST",
+  "NEWEST",
+]
 const REMOTES: RemoteEligibility[] = ["ANY", "REMOTE", "REMOTE_OR_HYBRID"]
 const PERIODS: Array<SalaryPeriod | "ANY"> = ["ANY", "HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY", "CONTRACT"]
 const EXPERIENCES: Array<ExperienceLevel | "ANY"> = [
@@ -428,15 +463,26 @@ function moneyParam(raw: string | null): string | null {
   return /^\d{1,12}(?:\.\d{1,2})?$/.test(raw) ? raw : null
 }
 
+function resolveFallbackCriteria(
+  fallbackOrOptions?: FilterParamsOptions
+): OpportunityFilterCriteria {
+  if (!fallbackOrOptions) return DEFAULT_CRITERIA
+  if ("sort" in fallbackOrOptions && "remote" in fallbackOrOptions) {
+    return fallbackOrOptions
+  }
+  return defaultCriteria(fallbackOrOptions.defaultSort)
+}
+
 /** Reads the filter state from a URL. Unknown values fall back, never throw. */
 export function parseFilterParams(
   params: Pick<URLSearchParams, "get">,
-  fallback: OpportunityFilterCriteria = DEFAULT_CRITERIA
+  fallbackOrOptions?: FilterParamsOptions
 ): OpportunityFilterCriteria {
+  const fallback = resolveFallbackCriteria(fallbackOrOptions)
   const preset = params.get(PARAMS.preset)
   const base: OpportunityFilterCriteria =
     preset && preset !== "CUSTOM" && QUICK_PRESETS.some((entry) => entry.id === preset)
-      ? criteriaForPreset(preset as QuickPresetId)
+      ? criteriaForPreset(preset as QuickPresetId, { defaultSort: fallback.sort })
       : fallback
 
   const currency = params.get(PARAMS.currency)
@@ -465,8 +511,10 @@ export function parseFilterParams(
 /** Writes non-default values, leaving unrelated parameters untouched. */
 export function writeFilterParams(
   current: URLSearchParams,
-  criteria: OpportunityFilterCriteria
+  criteria: OpportunityFilterCriteria,
+  options?: FilterCriteriaOptions
 ): URLSearchParams {
+  const defaultSort = options?.defaultSort ?? DEFAULT_CRITERIA.sort
   const params = new URLSearchParams(current.toString())
   const write = (key: string, value: string | null) => {
     if (value === null || value === "") params.delete(key)
@@ -474,7 +522,10 @@ export function writeFilterParams(
   }
   // The pay floor is an extra constraint, not a preset of its own; serialising
   // it as CUSTOM would lose the preset on the next parse.
-  const preset = presetForCriteria({ ...criteria, minPay: null, currency: null })
+  const preset = presetForCriteria(
+    { ...criteria, minPay: null, currency: null },
+    { defaultSort }
+  )
   write(PARAMS.preset, preset === "BEST_OVERALL" ? null : preset)
   write(PARAMS.minPay, criteria.minPay)
   write(PARAMS.currency, criteria.currency)
@@ -488,13 +539,17 @@ export function writeFilterParams(
   write(PARAMS.risk, criteria.risk === "ANY" ? null : criteria.risk)
   write(PARAMS.requireKnownPay, criteria.requireKnownPay ? "1" : null)
   write(PARAMS.minWorkload, criteria.minWorkload === null ? null : String(criteria.minWorkload))
-  write(PARAMS.sort, criteria.sort === "BEST_VALUE" ? null : criteria.sort)
+  write(PARAMS.sort, criteria.sort === defaultSort ? null : criteria.sort)
   return params
 }
 
 /** True when anything other than the default sort is set. */
-export function hasActiveCriteria(criteria: OpportunityFilterCriteria): boolean {
-  return JSON.stringify(normalizeForCompare(criteria)) !== JSON.stringify(normalizeForCompare(DEFAULT_CRITERIA))
+export function hasActiveCriteria(
+  criteria: OpportunityFilterCriteria,
+  options?: FilterCriteriaOptions
+): boolean {
+  const defaults = defaultCriteria(options?.defaultSort)
+  return JSON.stringify(normalizeForCompare(criteria)) !== JSON.stringify(normalizeForCompare(defaults))
 }
 
 export const ALLOWED_WORKLOAD_FILTERS = [

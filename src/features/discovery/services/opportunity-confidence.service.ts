@@ -68,7 +68,14 @@ export interface OpportunityConfidenceInput {
 }
 
 /** Discovery adapters that read an employer-controlled ATS board directly. */
-const ATS_PROVIDERS = new Set(["greenhouse", "lever", "ashby"])
+const ATS_PROVIDERS = new Set([
+  "greenhouse",
+  "lever",
+  "ashby",
+  "bamboohr",
+  "freshteam",
+  "workday",
+])
 
 /**
  * Hosts that mean "an employer publishing their own vacancy". Registrable
@@ -84,6 +91,7 @@ const ATS_HOSTS = [
   "jobvite.com",
   "recruitee.com",
   "bamboohr.com",
+  "freshteam.com",
   "breezy.hr",
   "teamtailor.com",
 ]
@@ -100,8 +108,18 @@ const AGGREGATOR_HOSTS = [
   "remotive.com",
   "remotive.io",
   "arbeitnow.com",
+  "arbeitnow.de",
+  "arbeitnow.nl",
+  "arbeitnow.co.uk",
+  "arbeitnow.fr",
+  "arbeitnow.ch",
+  "arbeitnow.at",
+  "arbeitnow.es",
   "kalibrr.com",
   "onlinejobs.ph",
+  "freelancer.com",
+  "himalayas.app",
+  "jobicy.com",
   "jobstreet.com",
   "jobstreet.com.ph",
   "bossjob.ph",

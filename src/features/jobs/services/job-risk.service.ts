@@ -174,6 +174,16 @@ const JOB_BOARD_HOSTS = [
   "icims",
   "smartrecruiters",
   "bamboohr",
+  "freshteam.com",
+  "remotive.com",
+  "arbeitnow.",
+  "kalibrr.com",
+  "onlinejobs.ph",
+  "freelancer.com",
+  "himalayas.app",
+  "jobicy.com",
+  "weworkremotely.com",
+  "remoteok.com",
 ] as const
 
 /**

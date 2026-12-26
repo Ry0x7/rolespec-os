@@ -1,6 +1,13 @@
 import { logger } from "@/shared/lib/logger"
 import { providerLabel } from "../../constants/providers"
-import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
+import type {
+  DiscoveryQuery,
+  DiscoveryRunContext,
+  PostingCompetition,
+  RawPosting,
+  SourceAdapter,
+} from "../../types"
+import { isAbortError } from "./fetch-memo"
 
 /**
  * Freelancer.com source adapter — client projects, not employer job ads.
@@ -11,18 +18,11 @@ import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
  * Each project carries `id` (number), `title`, `seo_url`
  * ("zapier/Integrasi-Gmail-WhatsApp-Instagram"), `description` (plain text with
  * `full_description=true`), `type` ("fixed" | "hourly"), `budget`
- * ({ minimum, maximum }), `currency` ({ code, sign }), `time_submitted` (Unix
- * seconds), `local` (boolean; an on-site job), `location` ({ country: { name },
- * city }) and, with `job_details=true`, `jobs` (skill tags, `{ id, name }`).
+ * ({ minimum, maximum }), `currency` ({ code, sign }), `bid_stats`
+ * ({ bid_count, bid_avg }), `time_submitted` (Unix seconds), `local` (boolean;
+ * an on-site job), `location` ({ country: { name }, city }) and, with
+ * `job_details=true`, `jobs` (skill tags, `{ id, name }`).
  * The public page for a project is `https://www.freelancer.com/projects/{seo_url}`.
- * Verified live on 2026-11-27: the endpoint answered without a key, three
- * projects came back for "n8n automation", and the project page returned 200.
- *
- * Projects never name the client (`owner_id` is null on the public read), so a
- * lead says plainly that the client is a Freelancer.com buyer rather than
- * inventing a company. The search is loose — a "n8n automation" query also
- * returned an embedded-hardware project — which is why the client finder
- * scores every lead against the service before it is shown.
  *
  * Source etiquette: `robots.txt` does not disallow `/api/`. One request per
  * query, a capped `limit`, no pagination walk and a User-Agent that says who is
@@ -54,6 +54,7 @@ interface FreelancerProject {
   type?: unknown
   budget?: { minimum?: unknown; maximum?: unknown } | null
   currency?: { code?: unknown; sign?: unknown } | null
+  bid_stats?: { bid_count?: unknown; bid_avg?: unknown } | null
   time_submitted?: unknown
   local?: unknown
   location?: { country?: { name?: unknown } | null; city?: unknown } | null
@@ -93,10 +94,24 @@ export function freelancerBudgetText(project: FreelancerProject): string | undef
   return [range, code, unit].filter(Boolean).join(" ")
 }
 
+function extractCompetition(bidStats: FreelancerProject["bid_stats"]): PostingCompetition | undefined {
+  if (!bidStats || typeof bidStats !== "object") return undefined
+  const count = bidStats.bid_count
+  if (typeof count !== "number" || !Number.isFinite(count) || count < 0) return undefined
+  const avg = bidStats.bid_avg
+  const bidAvg =
+    typeof avg === "number" && Number.isFinite(avg) && avg >= 0 ? avg : undefined
+  return bidAvg !== undefined
+    ? { bidCount: Math.round(count), bidAvg }
+    : { bidCount: Math.round(count) }
+}
+
 function skillNames(jobs: unknown): string[] {
   if (!Array.isArray(jobs)) return []
   return jobs
-    .map((job) => (job && typeof job === "object" ? asString((job as { name?: unknown }).name) : undefined))
+    .map((job) =>
+      job && typeof job === "object" ? asString((job as { name?: unknown }).name) : undefined
+    )
     .filter((name): name is string => Boolean(name))
 }
 
@@ -117,13 +132,18 @@ export function mapFreelancerProject(project: FreelancerProject): RawPosting | n
   const place = [city, country].filter(Boolean).join(", ")
   const skills = skillNames(project.jobs)
   const body = asString(project.description) ?? asString(project.preview_description)
-  const description = [body, skills.length > 0 ? `Skills requested: ${skills.join(", ")}` : undefined]
+  const description = [
+    body,
+    skills.length > 0 ? `Skills requested: ${skills.join(", ")}` : undefined,
+  ]
     .filter(Boolean)
     .join("\n\n")
 
-  const submitted = typeof project.time_submitted === "number" && Number.isFinite(project.time_submitted)
-    ? new Date(project.time_submitted * 1000).toISOString()
-    : undefined
+  const submitted =
+    typeof project.time_submitted === "number" && Number.isFinite(project.time_submitted)
+      ? new Date(project.time_submitted * 1000).toISOString()
+      : undefined
+  const competition = extractCompetition(project.bid_stats)
 
   return {
     provider: FREELANCER_PROVIDER_ID,
@@ -131,11 +151,17 @@ export function mapFreelancerProject(project: FreelancerProject): RawPosting | n
     title,
     companyName: FREELANCER_CLIENT_NAME,
     url: `${FREELANCER_PROJECT_ORIGIN}${slug.split("/").map(encodeURIComponent).join("/")}`,
-    location: isLocal ? place || "On-site (location in the project)" : place ? `Remote · client in ${place}` : "Remote",
+    location: isLocal
+      ? place || "On-site (location in the project)"
+      : place
+        ? `Remote · client in ${place}`
+        : "Remote",
     workTypeHint: isLocal ? "onsite" : "remote",
+    jobTypeHint: project.type === "hourly" ? "hourly freelance" : "fixed freelance",
     salaryText: freelancerBudgetText(project),
     description: description || undefined,
     postedAt: submitted,
+    ...(competition ? { competition } : {}),
     raw: {
       type: asString(project.type) ?? null,
       local: isLocal,
@@ -161,26 +187,33 @@ export function parseFreelancerResponse(body: unknown): RawPosting[] | null {
   return postings
 }
 
+/**
+ * Role only — appending many profile capability keywords causes Freelancer's
+ * query matching to silently drop to zero hits.
+ */
 function buildSearchTerm(query: DiscoveryQuery): string {
-  return [query.role, ...(query.keywords ?? [])]
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(" ")
+  return query.role.trim()
 }
 
 export const freelancerAdapter: SourceAdapter = {
   id: FREELANCER_PROVIDER_ID,
   label: providerLabel(FREELANCER_PROVIDER_ID),
 
-  async search(query, signal) {
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
     const search = buildSearchTerm(query)
-    if (!search) return []
+    if (!search) {
+      context?.reportStatus?.(FREELANCER_PROVIDER_ID, "skipped", "empty-query")
+      return []
+    }
 
     const url = new URL(FREELANCER_ENDPOINT)
     url.searchParams.set("query", search)
     url.searchParams.set("limit", String(FREELANCER_RESULT_LIMIT))
     url.searchParams.set("full_description", "true")
     url.searchParams.set("job_details", "true")
+    if (context?.localOnly === true) {
+      url.searchParams.set("local_jobs_only", "true")
+    }
 
     try {
       const response = await fetch(url, {
@@ -191,19 +224,29 @@ export const freelancerAdapter: SourceAdapter = {
 
       if (!response.ok) {
         log.warn("Freelancer search returned a non-OK status", { status: response.status, search })
+        context?.reportStatus?.(FREELANCER_PROVIDER_ID, "error", `http-${response.status}`)
         return []
       }
 
       const postings = parseFreelancerResponse(await response.json())
       if (postings === null) {
         log.warn("Freelancer response shape was not recognised", { search })
+        context?.reportStatus?.(FREELANCER_PROVIDER_ID, "error", "invalid-payload")
         return []
       }
+
+      context?.reportStatus?.(FREELANCER_PROVIDER_ID, "ok")
       return postings.slice(0, FREELANCER_RESULT_LIMIT)
     } catch (err) {
       // Includes the AbortError from the caller's timeout. A dead source costs
       // the user an empty list, never an error screen.
+      const aborted = signal.aborted || isAbortError(err)
       log.warn("Freelancer search failed", { err, search })
+      context?.reportStatus?.(
+        FREELANCER_PROVIDER_ID,
+        aborted ? "timeout" : "error",
+        aborted ? undefined : "network-error"
+      )
       return []
     }
   },

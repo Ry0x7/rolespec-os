@@ -40,8 +40,11 @@ import {
 } from "../constants/rate-limits"
 import {
   addJobByUrlSchema,
+  customDiscoveryQuerySchema,
   probeCompanyBoardsSchema,
   saveDiscoveredJobSchema,
+  saveDiscoveredJobsSchema,
+  type CustomDiscoveryQueryInput,
   type SaveDiscoveredJobInput,
 } from "../schemas/discovery.schema"
 import { SOURCE_ADAPTERS } from "../services/adapters"
@@ -67,7 +70,10 @@ import {
   type PostingFetchFailureReason,
   type PostingFetchResult,
 } from "../services/fetch-posting.service"
-import type { MarketFit } from "../services/market-fit.service"
+import {
+  resolveProfileCountry,
+  type MarketFit,
+} from "../services/market-fit.service"
 import {
   canonicalizeUrl,
   dedupeKey,
@@ -111,7 +117,13 @@ import {
   recordPresetRun,
 } from "../presets/service"
 import { presetIdSchema } from "../presets/schema"
-import type { DiscoveryRunContext, NormalizedPosting, RawPosting } from "../types"
+import type {
+  AdapterStatus,
+  DiscoveryQuery,
+  DiscoveryRunContext,
+  NormalizedPosting,
+  RawPosting,
+} from "../types"
 
 /**
  * Job discovery: `Career Profile → queries → source adapters → normalize →
@@ -143,6 +155,8 @@ export interface DiscoverySourceReport {
   count: number
   ms: number
   status: DiscoverySourceStatus
+  /** Optional diagnostic detail reported by the adapter (e.g. "http-500", "crawl-delay"). */
+  detail?: string
 }
 
 import {
@@ -151,7 +165,6 @@ import {
   type SerializedOpportunityValue,
 } from "../lib/opportunity-value"
 
-export { partitionByOpportunityValue, serializeOpportunityValue }
 export type { SerializedOpportunityValue }
 
 /** A normalized posting plus whether this user already has it on their board. */
@@ -237,6 +250,8 @@ export interface RunDiscoveryResult {
   coverage: DiscoveryCoverage
   /** Present when this run was a saved search. */
   preset?: { id: string; name: string }
+  /** Present when this run was an ad-hoc quick search. */
+  customQuery?: { role: string; keywords?: string[] }
   /**
    * Present only when the caller asked for the optional model rerank. A
    * provider failure leaves the deterministic order untouched and appears in
@@ -273,6 +288,7 @@ interface AdapterCallTiming {
   provider: string
   ms: number
   status: DiscoverySourceStatus
+  detail?: string
 }
 
 /** Worst wins, so a provider that broke once is not reported as fine. */
@@ -306,12 +322,14 @@ function summarizeSources(
         SOURCE_STATUS_RANK[call.status] < SOURCE_STATUS_RANK[worst] ? call.status : worst,
       "skipped"
     )
+    const detail = calls.find((call) => call.status === status && call.detail)?.detail
     return {
       provider: adapter.id,
       label: adapter.label,
       count: counts.get(adapter.id) ?? 0,
       ms: Math.round(Math.max(0, ...calls.map((call) => call.ms))),
       status,
+      ...(detail ? { detail } : {}),
     }
   })
 }
@@ -374,10 +392,27 @@ export async function runDiscovery(options: {
   aiRerank?: boolean
   /** Run one saved search instead of the profile's target roles. */
   presetId?: string
+  /** Ad-hoc quick search without modifying the user's Career Profile. */
+  customQuery?: CustomDiscoveryQueryInput
 } = {}): Promise<RunDiscoveryResult | { error: string }> {
   const session = await auth()
   if (!session?.user?.id) return { error: "Unauthorized" }
   const userId = session.user.id
+
+  let customQuery: DiscoveryQuery | null = null
+  if (options.customQuery !== undefined) {
+    const parsedCustom = customDiscoveryQuerySchema.safeParse(options.customQuery)
+    if (!parsedCustom.success) {
+      return {
+        error: parsedCustom.error.issues[0]?.message ?? "Enter a role to search.",
+      }
+    }
+    const keywords = parsedCustom.data.keywords
+    customQuery = {
+      role: parsedCustom.data.role,
+      ...(keywords && keywords.length > 0 ? { keywords } : {}),
+    }
+  }
 
   const allowed = await consumeRateLimit(
     RATE_LIMIT_BUCKETS.DISCOVERY_RUN,
@@ -401,7 +436,9 @@ export async function runDiscovery(options: {
   } | null = null
   try {
     careerProfile = await loadCareerProfile(userId)
-    if (options.presetId !== undefined) {
+    if (customQuery) {
+      queries = [customQuery]
+    } else if (options.presetId !== undefined) {
       const parsedId = presetIdSchema.safeParse(options.presetId)
       if (!parsedId.success) return { error: "Saved search not found." }
       const row = await readPresetForRun(userId, parsedId.data)
@@ -418,6 +455,18 @@ export async function runDiscovery(options: {
     // extra query.
     qualificationProfile = toQualificationProfile(careerProfile)
     rankingProfile = toRankingProfile(careerProfile)
+    if (customQuery) {
+      // For an ad-hoc quick search only, evaluate relevance against the
+      // searched role without writing anything to Career Profile.
+      qualificationProfile = {
+        ...qualificationProfile,
+        targetRoleTitles: [customQuery.role],
+      }
+      rankingProfile = {
+        ...rankingProfile,
+        targetRoleTitles: [customQuery.role],
+      }
+    }
   } catch (err) {
     log.error("Failed to derive discovery queries", { err, userId })
     return { error: "Could not read your career profile. Please try again." }
@@ -442,7 +491,9 @@ export async function runDiscovery(options: {
   // The ATS adapters have no cross-company search, so they need this user's
   // watchlist. A read failure falls back to the defaults rather than the
   // error screen — the run is still useful without the user's edits.
-  let context: DiscoveryRunContext
+  const runId = crypto.randomUUID()
+  const country = resolveProfileCountry(qualificationProfile.locations)
+  let baseContext: DiscoveryRunContext
   /** Opportunity Value settings live in the same preferences column. */
   let preferences = parsePreferences(null)
   try {
@@ -451,10 +502,10 @@ export async function runDiscovery(options: {
       select: { preferences: true },
     })
     preferences = parsePreferences(user?.preferences)
-    context = { atsWatchlist: preferences.atsWatchlist }
+    baseContext = { atsWatchlist: preferences.atsWatchlist, runId, country }
   } catch (err) {
     log.warn("Failed to read the ATS watchlist preference", { err, userId })
-    context = { atsWatchlist: preferences.atsWatchlist }
+    baseContext = { atsWatchlist: preferences.atsWatchlist, runId, country }
   }
 
   const controller = new AbortController()
@@ -469,37 +520,61 @@ export async function runDiscovery(options: {
       SOURCE_ADAPTERS.flatMap((adapter) => {
         // No board to ask — reported as "skipped", not as a source that found
         // nothing, and no request is made.
-        if (adapter.isConfigured && !adapter.isConfigured(context)) return []
+        if (adapter.isConfigured && !adapter.isConfigured(baseContext)) return []
 
         return queries.map(async (query) => {
           // Own budget, still bounded by the run: whichever fires first wins.
-          // Adapters swallow their own AbortError and resolve empty, so the
-          // signal is what says "ran out of time", not a rejection.
-          // The run-wide signal alone made every source share one deadline, so
-          // a single slow provider could spend the whole budget and there was
-          // no way to see which one did. The budget is the adapters' own
-          // constant, so a call and the request behind it expire together.
+          // Adapters swallow their own errors/aborts and resolve empty, so each
+          // call gets a dedicated `reportStatus` hook alongside the signal.
           const signal = AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(ADAPTER_FETCH_BUDGET_MS),
           ])
+          let reportedStatus: AdapterStatus | null = null
+          let reportedDetail: string | undefined
+          const callContext: DiscoveryRunContext = {
+            ...baseContext,
+            reportStatus: (provider, status, detail) => {
+              if (provider !== adapter.id) return
+              if (
+                reportedStatus === null ||
+                SOURCE_STATUS_RANK[status] < SOURCE_STATUS_RANK[reportedStatus]
+              ) {
+                reportedStatus = status
+                reportedDetail = detail
+              } else if (status === reportedStatus && detail && !reportedDetail) {
+                reportedDetail = detail
+              }
+            },
+          }
           const started = performance.now()
           try {
-            const postings = await adapter.search(query, signal, context)
+            const postings = await adapter.search(query, signal, callContext)
+            const status: DiscoverySourceStatus = signal.aborted
+              ? "timeout"
+              : (reportedStatus ?? "ok")
             timings.push({
               provider: adapter.id,
               ms: performance.now() - started,
-              status: signal.aborted ? "timeout" : "ok",
+              status,
+              ...(status === reportedStatus && reportedDetail
+                ? { detail: reportedDetail }
+                : {}),
             })
             return postings
           } catch (err) {
+            const status: DiscoverySourceStatus =
+              signal.aborted || isAbortError(err) ? "timeout" : "error"
             timings.push({
               provider: adapter.id,
               ms: performance.now() - started,
               // An abort is a deadline, not a broken source — including one
               // inherited from a memoized request another query started, where
               // this call's own signal never fired.
-              status: signal.aborted || isAbortError(err) ? "timeout" : "error",
+              status,
+              ...(status === reportedStatus && reportedDetail
+                ? { detail: reportedDetail }
+                : {}),
             })
             throw err
           }
@@ -573,6 +648,14 @@ export async function runDiscovery(options: {
     if (job.url) savedByKey.set(canonicalizeUrl(job.url) || job.url, applicationId)
   }
 
+  // Qualify once before building ranking inputs so the ranking engine's
+  // AUTHORIZATION factor (15% of fitScore) receives the same extracted
+  // `requirementFlags` without scanning every description twice.
+  const qualificationByPosting = new Map<NormalizedPosting, Qualification>()
+  for (const posting of normalized) {
+    qualificationByPosting.set(posting, qualifyCandidate(posting, qualificationProfile))
+  }
+
   // Rank the whole pool once, before the per-candidate map, so every row sees
   // the same corpus statistics. The id is the same dedupe key the pipeline
   // already uses; ranking never writes it anywhere.
@@ -587,6 +670,7 @@ export async function runDiscovery(options: {
     // Read the posting's own salary line once, here, so ranking compares the
     // provider's figures instead of re-parsing free text for every factor.
     const salary = parseSalary({ salaryText: posting.salaryText, provenance: "POSTING_TEXT" })
+    const qualification = qualificationByPosting.get(posting)!
     return {
       id: postingIds.get(posting)!,
       title: posting.title,
@@ -602,6 +686,7 @@ export async function runDiscovery(options: {
       salaryTermMonths: salary?.termMonths ?? null,
       salaryProvenance: salary?.provenance ?? null,
       postedAt: posting.postedAt,
+      requirementFlags: qualification.requirementFlags,
       url: posting.url,
       feedback: feedbackByKey[dedupeKey(posting)] ?? null,
     }
@@ -647,7 +732,7 @@ export async function runDiscovery(options: {
 
   const ranked = normalized.map((posting) => {
     const savedJobId = savedByKey.get(posting.canonicalUrl || posting.url)
-    const qualification = qualifyCandidate(posting, qualificationProfile)
+    const qualification = qualificationByPosting.get(posting)!
     const confidence = assessOpportunityConfidence({
       provider: posting.provider,
       source: JobSource.DISCOVERY,
@@ -763,6 +848,7 @@ export async function runDiscovery(options: {
     sources,
     coverage,
     ...(preset ? { preset: { id: preset.id, name: preset.name } } : {}),
+    ...(customQuery ? { customQuery } : {}),
     ...(rerank ? { rerank } : {}),
   }
 }
@@ -1311,6 +1397,176 @@ export type SaveDiscoveredJobResult =
   | { success: true; id: string; duplicate: boolean }
   | { error: string }
 
+export type SaveDiscoveredJobsResult =
+  | {
+      saved: Array<{ key: string; id: string; duplicate: boolean }>
+      failed: number
+    }
+  | { error: string }
+
+/** Batched save rate-limit bucket, kept local to this "use server" module. */
+const DISCOVERY_BATCH_SAVE_BUCKET = "discovery:batch-save"
+const DISCOVERY_BATCH_SAVE_RATE_LIMIT = { max: 20, windowMs: 10 * 60 * 1000 } as const
+
+type PersistDiscoveredJobOutcome =
+  | { ok: true; id: string; duplicate: boolean; fastPathDuplicate: boolean }
+  | { ok: false }
+
+/**
+ * Shared single-posting persistence helper used by both `saveDiscoveredJob` and
+ * `saveDiscoveredJobs`, so batched saves reuse one profile read and one
+ * `revalidatePath` without duplicating dedupe, risk, or snapshot logic.
+ */
+async function persistDiscoveredJob(
+  userId: string,
+  data: SaveDiscoveredJobInput,
+  snapshotProfile: Promise<QualificationProfileRow>,
+  mark?: (name: string) => void
+): Promise<PersistDiscoveredJobOutcome> {
+  const {
+    provider,
+    externalId,
+    title,
+    companyName,
+    url,
+    location,
+    workType,
+    jobType,
+    salaryText,
+    description,
+    postedAt,
+  } = data
+
+  // Never trust the client's canonical form — re-derive it from the URL.
+  const canonicalUrl = canonicalizeUrl(url)
+
+  try {
+    const existing = await findExistingJob({
+      userId,
+      canonicalUrl,
+      url,
+      sourceProvider: provider,
+      externalId,
+    })
+    if (existing?.applicationId) {
+      mark?.("findExistingJobMs")
+      return { ok: true, id: existing.applicationId, duplicate: true, fastPathDuplicate: true }
+    }
+  } catch (err) {
+    // Only a fast path: the unique key on `Job` still decides the outcome.
+    log.warn("Duplicate check failed before saving a discovered job", { err, userId })
+  }
+  mark?.("findExistingJobMs")
+
+  // Awaited here rather than after the create: the snapshot rides along in the
+  // posting's own INSERT, so it has to exist before the write. Best-effort as
+  // ever — a missing profile row or a failed pass leaves the snapshot undefined
+  // and the job is created without it.
+  let qualification: StoredQualification | undefined
+  try {
+    qualification =
+      buildQualificationSnapshot(await snapshotProfile, {
+        title,
+        companyName,
+        url,
+        ...(location && { location }),
+        ...(workType && { workType }),
+        ...(salaryText && { salaryText }),
+        ...(description && { description }),
+      }) ?? undefined
+  } catch (err) {
+    log.warn("Failed to build the qualification snapshot", { err, userId })
+  }
+  mark?.("snapshotProfileAndQualifyMs")
+
+  // Best-effort, exactly as the extension endpoint does it: a missing scam flag
+  // or eligibility badge never costs the user the save.
+  let risk: ReturnType<typeof assessJobRiskHeuristics> = null
+  try {
+    risk = assessJobRiskHeuristics({
+      jobTitle: title,
+      companyName,
+      jobDescription: description,
+      jobLink: url,
+      location,
+    })
+  } catch (err) {
+    log.warn("Failed to assess job risk heuristics", { err, userId })
+  }
+
+  let requirementFlags: string[] = []
+  try {
+    requirementFlags = extractJobRequirements({ jobDescription: description, location })
+  } catch (err) {
+    log.warn("Failed to extract job requirements", { err, userId })
+  }
+  mark?.("riskAndRequirementsMs")
+
+  try {
+    const job = await createJobApplicationWithJob({
+      userId,
+      companyName,
+      jobTitle: title,
+      status: ApplicationStatus.INTERESTED,
+      jobLink: url,
+      location: location ?? null,
+      workType: workType ?? null,
+      ...(jobType && { jobType }),
+      jobDescription: description ?? null,
+      // The posted text is parsed into the salary columns on write, as the
+      // extension does, preserving `POSTING_TEXT` provenance so saved jobs
+      // keep honest pay provenance rather than reading as user-entered.
+      ...(salaryText && { salaryText, salaryProvenance: "POSTING_TEXT" }),
+      notes: salaryText ? `Salary (as posted): ${salaryText}` : null,
+      source: JobSource.DISCOVERY,
+      sourceProvider: provider,
+      externalId,
+      canonicalUrl: canonicalUrl || null,
+      discoveredAt: new Date(),
+      postedAt: postedAt ? new Date(postedAt) : null,
+      ...(risk && {
+        riskLevel: risk.level,
+        riskReasons: risk.reasons,
+        riskSource: JobRiskSource.HEURISTIC,
+        riskCheckedAt: new Date(),
+      }),
+      ...(requirementFlags.length > 0 && { requirementFlags }),
+      // A declared interface has no index signature, which is all
+      // `InputJsonValue` is missing — the value itself is plain JSON.
+      ...(qualification && {
+        qualification: qualification as unknown as Prisma.InputJsonValue,
+      }),
+    })
+
+    mark?.("createTransactionMs")
+
+    // Best-effort: questions the posting already asks are a bonus, never a
+    // reason to fail a save the user just made.
+    if (description) {
+      const questions = extractEmployerQuestions(description)
+      if (questions.length > 0) {
+        try {
+          await prisma.interviewQuestion.createMany({
+            data: questions.map((question) => ({
+              jobApplicationId: job.id,
+              question,
+              source: InterviewQuestionSource.SCRAPED,
+            })),
+          })
+        } catch (err) {
+          log.warn("Failed to store scraped interview questions", { err, jobId: job.id })
+        }
+      }
+    }
+
+    mark?.("interviewQuestionsMs")
+    return { ok: true, id: job.id, duplicate: job.duplicate, fastPathDuplicate: false }
+  } catch (err) {
+    log.error("Failed to save a discovered job", { err, userId, provider })
+    return { ok: false }
+  }
+}
+
 /**
  * Turns one candidate into a user-owned `JobApplication` at INTERESTED.
  *
@@ -1349,168 +1605,90 @@ export async function saveDiscoveredJob(
   const parsed = saveDiscoveredJobSchema.safeParse(input)
   if (!parsed.success) return { error: "Invalid input" }
 
-  const {
-    provider,
-    externalId,
-    title,
-    companyName,
-    url,
-    location,
-    workType,
-    jobType,
-    salaryText,
-    description,
-    postedAt,
-  } = parsed.data
-
-  // Never trust the client's canonical form — re-derive it from the URL.
-  const canonicalUrl = canonicalizeUrl(url)
-
   // The snapshot's profile read does not depend on anything the save writes, so
   // it runs alongside the duplicate check and the create rather than after them.
-  // Same best-effort contract as before: a failed read costs the stored
-  // reasoning only, so the rejection is absorbed here rather than thrown.
   const snapshotProfile = readQualificationProfileRow(userId).catch((err) => {
     log.warn("Failed to read the profile for the qualification snapshot", { err, userId })
     return null
   })
 
-  try {
-    const existing = await findExistingJob({
-      userId,
-      canonicalUrl,
-      url,
-      sourceProvider: provider,
-      externalId,
-    })
-    if (existing?.applicationId) {
-      mark("findExistingJobMs")
-      emitTiming("duplicate")
-      return { success: true, id: existing.applicationId, duplicate: true }
-    }
-  } catch (err) {
-    // Only a fast path: the unique key on `Job` still decides the outcome.
-    log.warn("Duplicate check failed before saving a discovered job", { err, userId })
-  }
-  mark("findExistingJobMs")
-
-  // Awaited here rather than after the create: the snapshot rides along in the
-  // posting's own INSERT, so it has to exist before the write. Best-effort as
-  // ever — a missing profile row or a failed pass leaves the snapshot undefined
-  // and the job is created without it.
-  let qualification: StoredQualification | undefined
-  try {
-    qualification =
-      buildQualificationSnapshot(await snapshotProfile, {
-        title,
-        companyName,
-        url,
-        ...(location && { location }),
-        ...(workType && { workType }),
-        ...(salaryText && { salaryText }),
-        ...(description && { description }),
-      }) ?? undefined
-  } catch (err) {
-    log.warn("Failed to build the qualification snapshot", { err, userId })
-  }
-  mark("snapshotProfileAndQualifyMs")
-
-  // Best-effort, exactly as the extension endpoint does it: a missing scam flag
-  // or eligibility badge never costs the user the save.
-  let risk: ReturnType<typeof assessJobRiskHeuristics> = null
-  try {
-    risk = assessJobRiskHeuristics({
-      jobTitle: title,
-      companyName,
-      jobDescription: description,
-      jobLink: url,
-      location,
-    })
-  } catch (err) {
-    log.warn("Failed to assess job risk heuristics", { err, userId })
-  }
-
-  let requirementFlags: string[] = []
-  try {
-    requirementFlags = extractJobRequirements({ jobDescription: description, location })
-  } catch (err) {
-    log.warn("Failed to extract job requirements", { err, userId })
-  }
-  mark("riskAndRequirementsMs")
-
-  try {
-    const job = await createJobApplicationWithJob({
-      userId,
-      companyName,
-      jobTitle: title,
-      status: ApplicationStatus.INTERESTED,
-      jobLink: url,
-      location: location ?? null,
-      workType: workType ?? null,
-      ...(jobType && { jobType }),
-      jobDescription: description ?? null,
-      // The posted text is parsed into the salary columns on write, as the
-      // extension does, so the saved job shows its pay instead of "does not
-      // state pay". The note keeps the provider's exact words as well.
-      ...(salaryText && { salaryText }),
-      notes: salaryText ? `Salary (as posted): ${salaryText}` : null,
-      source: JobSource.DISCOVERY,
-      sourceProvider: provider,
-      externalId,
-      canonicalUrl: canonicalUrl || null,
-      discoveredAt: new Date(),
-      postedAt: postedAt ? new Date(postedAt) : null,
-      ...(risk && {
-        riskLevel: risk.level,
-        riskReasons: risk.reasons,
-        riskSource: JobRiskSource.HEURISTIC,
-        riskCheckedAt: new Date(),
-      }),
-      ...(requirementFlags.length > 0 && { requirementFlags }),
-      // A declared interface has no index signature, which is all
-      // `InputJsonValue` is missing — the value itself is plain JSON.
-      ...(qualification && {
-        qualification: qualification as unknown as Prisma.InputJsonValue,
-      }),
-    })
-
-    mark("createTransactionMs")
-
-    // Best-effort: questions the posting already asks are a bonus, never a
-    // reason to fail a save the user just made.
-    if (description) {
-      const questions = extractEmployerQuestions(description)
-      if (questions.length > 0) {
-        try {
-          await prisma.interviewQuestion.createMany({
-            data: questions.map((question) => ({
-              jobApplicationId: job.id,
-              question,
-              source: InterviewQuestionSource.SCRAPED,
-            })),
-          })
-        } catch (err) {
-          log.warn("Failed to store scraped interview questions", { err, jobId: job.id })
-        }
-      }
-    }
-
-    mark("interviewQuestionsMs")
-
-    revalidatePath("/jobs")
-    mark("revalidateMs")
-    emitTiming("ok")
-    log.info("Saved a discovered job", {
-      userId,
-      jobId: job.id,
-      provider,
-      duplicate: job.duplicate,
-    })
-
-    return { success: true, id: job.id, duplicate: job.duplicate }
-  } catch (err) {
-    log.error("Failed to save a discovered job", { err, userId, provider })
+  const outcome = await persistDiscoveredJob(userId, parsed.data, snapshotProfile, mark)
+  if (!outcome.ok) {
     emitTiming("create-failed")
     return { error: "Something went wrong. Please try again." }
   }
+
+  if (outcome.fastPathDuplicate) {
+    emitTiming("duplicate")
+    return { success: true, id: outcome.id, duplicate: true }
+  }
+
+  revalidatePath("/jobs")
+  mark("revalidateMs")
+  emitTiming("ok")
+  log.info("Saved a discovered job", {
+    userId,
+    jobId: outcome.id,
+    provider: parsed.data.provider,
+    duplicate: outcome.duplicate,
+  })
+
+  return { success: true, id: outcome.id, duplicate: outcome.duplicate }
+}
+
+/**
+ * Saves up to 25 discovered candidates in one Server Action roundtrip,
+ * persisting them sequentially and revalidating `/jobs` once at the end.
+ */
+export async function saveDiscoveredJobs(
+  items: SaveDiscoveredJobInput[]
+): Promise<SaveDiscoveredJobsResult> {
+  const session = await auth()
+  if (!session?.user?.id) return { error: "Unauthorized" }
+  const userId = session.user.id
+
+  const parsed = saveDiscoveredJobsSchema.safeParse(items)
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input" }
+  }
+
+  const allowed = await consumeRateLimit(
+    DISCOVERY_BATCH_SAVE_BUCKET,
+    userId,
+    DISCOVERY_BATCH_SAVE_RATE_LIMIT
+  )
+  if (!allowed) return { error: RATE_LIMIT_MESSAGE }
+
+  const snapshotProfile = readQualificationProfileRow(userId).catch((err) => {
+    log.warn("Failed to read the profile for batch qualification snapshots", { err, userId })
+    return null
+  })
+
+  const saved: Array<{ key: string; id: string; duplicate: boolean }> = []
+  let failed = 0
+
+  for (const item of parsed.data) {
+    const canonicalUrl = canonicalizeUrl(item.url)
+    const key = canonicalUrl || `${item.provider}:${item.externalId}`
+    const outcome = await persistDiscoveredJob(userId, item, snapshotProfile)
+    if (outcome.ok) {
+      saved.push({ key, id: outcome.id, duplicate: outcome.duplicate })
+    } else {
+      failed += 1
+    }
+  }
+
+  if (saved.some((entry) => !entry.duplicate)) {
+    revalidatePath("/jobs")
+  }
+
+  log.info("Batch saved discovered jobs", {
+    userId,
+    requested: parsed.data.length,
+    saved: saved.length,
+    duplicates: saved.filter((entry) => entry.duplicate).length,
+    failed,
+  })
+
+  return { saved, failed }
 }

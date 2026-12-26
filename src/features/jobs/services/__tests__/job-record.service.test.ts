@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest"
 
-import { ApplicationStatus, JobRiskLevel, JobSource, WorkType } from "@/generated/prisma/enums"
+import {
+  ApplicationStatus,
+  JobRiskLevel,
+  JobSource,
+  SalaryProvenance,
+  WorkType,
+} from "@/generated/prisma/enums"
 
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
@@ -31,6 +37,7 @@ import {
   findExistingJob,
   jobDataFromApplication,
   jobUpdateFromApplicationUpdate,
+  salaryColumnsFrom,
   updateJobApplicationWithJob,
 } from "../job-record.service"
 
@@ -137,6 +144,57 @@ describe("jobDataFromApplication", () => {
     expect(job.salaryProvenance).toBeNull()
     expect(job.source).toBe(JobSource.DISCOVERY)
   })
+
+  it("defaults salaryProvenance to USER_ENTERED and preserves POSTING_TEXT when supplied", () => {
+    const defaultJob = jobDataFromApplication(
+      applicationInput({ salaryText: "$120,000 per year" })
+    )
+    expect(defaultJob.salaryProvenance).toBe(SalaryProvenance.USER_ENTERED)
+    expect(defaultJob.salaryCurrency).toBe("USD")
+
+    const postingJob = jobDataFromApplication(
+      applicationInput({
+        salaryText: "$120,000 per year",
+        salaryProvenance: SalaryProvenance.POSTING_TEXT,
+      })
+    )
+    expect(postingJob.salaryProvenance).toBe(SalaryProvenance.POSTING_TEXT)
+    expect(postingJob.salaryCurrency).toBe("USD")
+  })
+})
+
+describe("salaryColumnsFrom", () => {
+  it("defaults provenance to USER_ENTERED when omitted", () => {
+    const cols = salaryColumnsFrom({
+      salaryMin: 80000,
+      salaryMax: 100000,
+      salaryCurrency: "PHP",
+      salaryPeriod: "MONTHLY",
+    })
+
+    expect(cols.salaryProvenance).toBe(SalaryProvenance.USER_ENTERED)
+    expect(cols.salaryAnnualMin?.toFixed()).toBe("960000")
+  })
+
+  it("preserves explicit POSTING_TEXT and PROVIDER_STRUCTURED provenance", () => {
+    const fromField = salaryColumnsFrom({
+      salaryText: "₱40,000 - ₱60,000 per month",
+      salaryProvenance: SalaryProvenance.POSTING_TEXT,
+    })
+    expect(fromField.salaryProvenance).toBe(SalaryProvenance.POSTING_TEXT)
+    expect(fromField.salaryCurrency).toBe("PHP")
+
+    const fromOptions = salaryColumnsFrom(
+      {
+        salaryMin: 90000,
+        salaryMax: 110000,
+        salaryCurrency: "USD",
+        salaryPeriod: "YEARLY",
+      },
+      { provenance: SalaryProvenance.PROVIDER_STRUCTURED }
+    )
+    expect(fromOptions.salaryProvenance).toBe(SalaryProvenance.PROVIDER_STRUCTURED)
+  })
 })
 
 describe("createJobApplicationWithJob", () => {
@@ -170,10 +228,14 @@ describe("createJobApplicationWithJob", () => {
         salaryMax: 140000,
         salaryCurrency: "USD",
         salaryPeriod: "YEARLY",
+        salaryProvenance: SalaryProvenance.POSTING_TEXT,
         riskLevel: JobRiskLevel.HIGH,
       })
     )
 
+    expect(mockPrisma.job.create.mock.calls[0][0].data.salaryProvenance).toBe(
+      SalaryProvenance.POSTING_TEXT
+    )
     const data = mockPrisma.jobApplication.create.mock.calls[0][0].data
     for (const field of [
       "jobLink",
@@ -186,6 +248,7 @@ describe("createJobApplicationWithJob", () => {
       "salaryCurrency",
       "salaryPeriod",
       "salaryText",
+      "salaryProvenance",
       "riskLevel",
       "source",
       "sourceProvider",

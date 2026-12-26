@@ -1,6 +1,7 @@
 import { logger } from "@/shared/lib/logger"
 import { providerLabel } from "../../constants/providers"
-import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
+import type { DiscoveryQuery, DiscoveryRunContext, RawPosting, SourceAdapter } from "../../types"
+import { isAbortError } from "./fetch-memo"
 
 /**
  * Kalibrr source adapter — Philippine job board.
@@ -10,15 +11,14 @@ import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
  * whose response is `{ count, jobs: [...] }`. Each job carries `id` (number),
  * `name` (the title), `slug`, `company` (`{ code, name, … }`), `company_name`,
  * `activation_date` (ISO with zone), `description` (HTML), `google_location`
- * (`{ address_components: { city, region, country } }`), the
- * `is_work_from_home` / `is_hybrid` flags and the `base_salary` /
+ * (`{ address_components: { city, region, country } }`), `tenure` ("Full time"),
+ * the `is_work_from_home` / `is_hybrid` flags and the `base_salary` /
  * `maximum_salary` / `salary_currency` / `salary_interval` / `salary_shown`
- * group. Verified live on 2026-09-13 against the real endpoint.
+ * group. Verified live on 2026-09-13 and 2026-12-26 against the real endpoint.
  *
- * The `text` parameter is a real server-side search — a "Web Developer" probe
- * returned 25 titles that all carried one of the query's words — so unlike
- * Arbeitnow there is no local `matchesQuery` pass; re-filtering would only
- * discard results the source already judged relevant.
+ * The `text` parameter is a real server-side OR/BM25-like search — live probes
+ * confirmed appending capability keywords improves relevance — so unlike
+ * Arbeitnow there is no local `matchesQuery` pass and keywords are kept.
  *
  * Source etiquette: exactly one request per query, a capped `limit`, no
  * pagination walk, no HTML page scraping, and a User-Agent that says who is
@@ -54,6 +54,7 @@ interface KalibrrJob {
   salary_currency?: unknown
   salary_interval?: unknown
   salary_shown?: unknown
+  tenure?: unknown
 }
 
 function asString(value: unknown): string | undefined {
@@ -131,6 +132,7 @@ export function mapKalibrrJob(job: KalibrrJob): RawPosting | null {
     url: kalibrrJobUrl(companyCode, externalId, slug),
     location: kalibrrLocation(job.google_location),
     workTypeHint: kalibrrWorkTypeHint(job),
+    jobTypeHint: asString(job.tenure),
     salaryText: kalibrrSalaryText(job),
     // Still HTML — `normalizePosting` strips and caps it.
     description: asString(job.description),
@@ -165,9 +167,12 @@ export const kalibrrAdapter: SourceAdapter = {
   id: KALIBRR_PROVIDER_ID,
   label: providerLabel(KALIBRR_PROVIDER_ID),
 
-  async search(query, signal) {
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
     const text = buildSearchTerm(query)
-    if (!text) return []
+    if (!text) {
+      context?.reportStatus?.(KALIBRR_PROVIDER_ID, "skipped", "empty-query")
+      return []
+    }
 
     const url = new URL(KALIBRR_ENDPOINT)
     url.searchParams.set("limit", String(KALIBRR_RESULT_LIMIT))
@@ -183,6 +188,7 @@ export const kalibrrAdapter: SourceAdapter = {
 
       if (!response.ok) {
         log.warn("Kalibrr search returned a non-OK status", { status: response.status, text })
+        context?.reportStatus?.(KALIBRR_PROVIDER_ID, "error", `http-${response.status}`)
         return []
       }
 
@@ -190,14 +196,22 @@ export const kalibrrAdapter: SourceAdapter = {
       const postings = parseKalibrrResponse(body)
       if (postings === null) {
         log.warn("Kalibrr response shape was not recognised", { text })
+        context?.reportStatus?.(KALIBRR_PROVIDER_ID, "error", "invalid-payload")
         return []
       }
 
+      context?.reportStatus?.(KALIBRR_PROVIDER_ID, "ok")
       return postings.slice(0, KALIBRR_RESULT_LIMIT)
     } catch (err) {
       // Includes the AbortError from the caller's timeout. A dead source costs
       // the user an empty list, never an error screen.
+      const aborted = signal.aborted || isAbortError(err)
       log.warn("Kalibrr search failed", { err, text })
+      context?.reportStatus?.(
+        KALIBRR_PROVIDER_ID,
+        aborted ? "timeout" : "error",
+        aborted ? undefined : "network-error"
+      )
       return []
     }
   },

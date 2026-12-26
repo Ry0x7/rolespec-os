@@ -24,8 +24,8 @@ export const saveDiscoveredJobSchema = z.object({
   location: z.string().max(200).optional(),
   workType: z.nativeEnum(WorkType).optional(),
   /**
-   * Only the client finder sends this, and only when the post itself said how
-   * the work is engaged (a marketplace project, "part-time", "contract").
+   * Present when the source or posting explicitly states the engagement type
+   * (e.g. full-time, contract, part-time, freelance).
    */
   jobType: z.nativeEnum(JobType).optional(),
   salaryText: z.string().max(200).optional(),
@@ -35,6 +35,49 @@ export const saveDiscoveredJobSchema = z.object({
 })
 
 export type SaveDiscoveredJobInput = z.infer<typeof saveDiscoveredJobSchema>
+
+/** Maximum postings accepted by a single batched save call. */
+export const MAX_BATCH_SAVE_JOBS = 25
+
+/** Payload for the batched `saveDiscoveredJobs` action. */
+export const saveDiscoveredJobsSchema = z
+  .array(saveDiscoveredJobSchema)
+  .min(1, "Select at least one posting to save")
+  .max(MAX_BATCH_SAVE_JOBS, `You can save up to ${MAX_BATCH_SAVE_JOBS} postings at once`)
+
+/** Maximum length of an ad-hoc quick-search role title. */
+export const MAX_CUSTOM_QUERY_ROLE_LENGTH = 100
+
+/** Maximum number of optional keywords for an ad-hoc quick search. */
+export const MAX_CUSTOM_QUERY_KEYWORDS = 6
+
+/** Maximum length of one ad-hoc quick-search keyword. */
+export const MAX_CUSTOM_QUERY_KEYWORD_LENGTH = 60
+
+/**
+ * Ad-hoc quick job search input. Runs the exact same discovery pipeline without
+ * modifying the user's Career Profile or persisted target roles.
+ */
+export const customDiscoveryQuerySchema = z.object({
+  role: z
+    .string()
+    .trim()
+    .min(1, "Enter a role to search")
+    .max(
+      MAX_CUSTOM_QUERY_ROLE_LENGTH,
+      `Role must be ${MAX_CUSTOM_QUERY_ROLE_LENGTH} characters or fewer`
+    ),
+  keywords: z
+    .array(z.string().trim().max(MAX_CUSTOM_QUERY_KEYWORD_LENGTH))
+    .max(
+      MAX_CUSTOM_QUERY_KEYWORDS,
+      `Enter at most ${MAX_CUSTOM_QUERY_KEYWORDS} keywords`
+    )
+    .transform((list) => list.filter((term) => term.length > 0))
+    .optional(),
+})
+
+export type CustomDiscoveryQueryInput = z.infer<typeof customDiscoveryQuerySchema>
 
 /**
  * The one field "Add by URL" takes. Only the length is checked here — the

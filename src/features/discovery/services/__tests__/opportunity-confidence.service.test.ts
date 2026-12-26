@@ -26,7 +26,7 @@ function signal(
 }
 
 describe("assessOpportunityConfidence — provenance", () => {
-  it.each(["greenhouse", "lever", "ashby"])(
+  it.each(["greenhouse", "lever", "ashby", "bamboohr", "freshteam", "workday"])(
     "credits %s as an official ATS board",
     (provider) => {
       expect(signal(assess({ provider }), "provenance")).toEqual({
@@ -37,8 +37,13 @@ describe("assessOpportunityConfidence — provenance", () => {
     },
   )
 
-  it("credits an ATS host even when no provider was recorded", () => {
-    const result = assess({ url: "https://boards.greenhouse.io/acme/jobs/123" })
+  it.each([
+    "https://boards.greenhouse.io/acme/jobs/123",
+    "https://kumu.bamboohr.com/careers/42",
+    "https://acme.freshteam.com/jobs/abc123/engineer",
+    "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/123",
+  ])("credits an ATS host (%s) even when no provider was recorded", (url) => {
+    const result = assess({ url })
 
     expect(signal(result, "provenance")?.label).toBe("Official ATS board")
   })
@@ -60,6 +65,10 @@ describe("assessOpportunityConfidence — provenance", () => {
     "https://www.kalibrr.com/c/acme/jobs/1/dev",
     "https://www.onlinejobs.ph/jobseekers/job/1",
     "https://bossjob.ph/jobs/1",
+    "https://www.freelancer.com/projects/web-development/landing-page",
+    "https://himalayas.app/companies/acme/jobs/frontend-engineer",
+    "https://jobicy.com/jobs/12345-frontend-engineer",
+    "https://weworkremotely.com/remote-jobs/acme-frontend-engineer",
   ])("treats %s as a job board listing", (url) => {
     const result = assess({ url })
 

@@ -5,6 +5,7 @@ import type {
   ApplicationStatus,
   SalaryCurrency,
   SalaryPeriod,
+  SalaryProvenance,
 } from "@/generated/prisma/enums"
 import {
   parseSalary,
@@ -57,6 +58,7 @@ const POSTING_FIELDS = [
   "salaryPeriod",
   "salaryTermMonths",
   "salaryText",
+  "salaryProvenance",
   "jobDescription",
   "deadline",
   "riskLevel",
@@ -93,6 +95,7 @@ interface PostingCreateFields {
   salaryPeriod?: Prisma.JobUncheckedCreateInput["salaryPeriod"]
   salaryTermMonths?: Prisma.JobUncheckedCreateInput["salaryTermMonths"]
   salaryText?: Prisma.JobUncheckedCreateInput["salaryText"]
+  salaryProvenance?: Prisma.JobUncheckedCreateInput["salaryProvenance"]
   jobDescription?: Prisma.JobUncheckedCreateInput["description"]
   deadline?: Prisma.JobUncheckedCreateInput["deadline"]
   riskLevel?: Prisma.JobUncheckedCreateInput["riskLevel"]
@@ -143,6 +146,7 @@ interface PostingUpdateFields {
   salaryPeriod?: Prisma.JobUncheckedUpdateInput["salaryPeriod"]
   salaryTermMonths?: Prisma.JobUncheckedUpdateInput["salaryTermMonths"]
   salaryText?: Prisma.JobUncheckedUpdateInput["salaryText"]
+  salaryProvenance?: Prisma.JobUncheckedUpdateInput["salaryProvenance"]
   jobDescription?: Prisma.JobUncheckedUpdateInput["description"]
   deadline?: Prisma.JobUncheckedUpdateInput["deadline"]
   riskLevel?: Prisma.JobUncheckedUpdateInput["riskLevel"]
@@ -176,6 +180,7 @@ interface SalaryWriteFields {
   /** `unknown` for the same reason as the enums: an int operation is possible. */
   salaryTermMonths?: unknown
   salaryText?: unknown
+  salaryProvenance?: unknown
 }
 
 /**
@@ -189,6 +194,14 @@ function asCurrency(value: unknown): SalaryCurrency | null {
 
 function asPeriod(value: unknown): SalaryPeriod | null {
   return typeof value === "string" ? (value as SalaryPeriod) : null
+}
+
+function asProvenance(value: unknown): SalaryProvenance {
+  return value === "POSTING_TEXT" ||
+    value === "PROVIDER_STRUCTURED" ||
+    value === "USER_ENTERED"
+    ? value
+    : "USER_ENTERED"
 }
 
 function asTermMonths(value: unknown): number | null {
@@ -227,7 +240,10 @@ const SALARY_FIELDS = [
  * never assumes one: a figure whose currency the user did not state stays
  * `salaryCurrency: null`.
  */
-export function salaryColumnsFrom(data: SalaryWriteFields) {
+export function salaryColumnsFrom(
+  data: SalaryWriteFields,
+  options?: { provenance?: SalaryProvenance }
+) {
   return toSalaryColumns(
     parseSalary({
       salaryMin: asAmount(data.salaryMin),
@@ -236,7 +252,7 @@ export function salaryColumnsFrom(data: SalaryWriteFields) {
       currency: asCurrency(data.salaryCurrency),
       period: asPeriod(data.salaryPeriod),
       termMonths: asTermMonths(data.salaryTermMonths),
-      provenance: "USER_ENTERED",
+      provenance: asProvenance(data.salaryProvenance ?? options?.provenance),
     })
   )
 }

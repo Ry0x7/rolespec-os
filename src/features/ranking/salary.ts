@@ -84,11 +84,11 @@ export function hasComparableAnnualRange(
 
 const CURRENCY_MARKERS: ReadonlyArray<{ currency: CurrencyCode; pattern: RegExp }> = [
   // Symbol forms that end in `$` must be tried before the bare dollar sign.
-  { currency: "AUD", pattern: /(?:a\$|\baud\b)/i },
-  { currency: "CAD", pattern: /(?:c\$|\bcad\b)/i },
-  { currency: "SGD", pattern: /(?:s\$|\bsgd\b)/i },
+  { currency: "AUD", pattern: /(?:au?\$|\baud\b)/i },
+  { currency: "CAD", pattern: /(?:ca?\$|\bcad\b)/i },
+  { currency: "SGD", pattern: /(?:sg?\$|\bsgd\b)/i },
   { currency: "NZD", pattern: /(?:nz\$|\bnzd\b)/i },
-  { currency: "USD", pattern: /(?:(?<![a-z])\$|\busd\b|\bdollars?\b)/i },
+  { currency: "USD", pattern: /(?:us\$|(?<![a-z])\$|\busd\b|\bdollars?\b)/i },
   { currency: "PHP", pattern: /(?:₱|\bphp\b|\bpesos?\b)/i },
   { currency: "EUR", pattern: /(?:€|\beur\b|\beuros?\b)/i },
   { currency: "GBP", pattern: /(?:£|\bgbp\b|\bpounds?\b|\bsterling\b)/i },
@@ -99,21 +99,29 @@ const CURRENCY_MARKERS: ReadonlyArray<{ currency: CurrencyCode; pattern: RegExp 
   { currency: "CHF", pattern: /(?:\bchf\b|\bfrancs?\b)/i },
 ]
 
+/** Currencies that share the bare `$` symbol with USD. */
+const NON_USD_DOLLAR_CURRENCIES = new Set<CurrencyCode>(["AUD", "CAD", "SGD", "NZD"])
+const EXPLICIT_USD_PATTERN = /(?:\bus\$|\busd\b|\bus\s+dollars?\b)/i
+
 const PERIOD_MARKERS: ReadonlyArray<{ period: SalaryPeriod; pattern: RegExp }> = [
-  // Contract first: "contract total" also contains no other period word, but a
-  // line can say "contract rate per month", which is a monthly figure.
+  // Contract / fixed-price / per-project budgets first: these are one-off
+  // totals rather than recurring rates, so they map to `CONTRACT` and stay
+  // unannualized unless a contract duration (`termMonths`) is explicitly known.
+  // A line like "contract rate per month" still reads as monthly because bare
+  // "contract" is not matched here.
   {
     period: "CONTRACT",
-    pattern: /(?:(?:total|fixed)\s+contract|contract\s+(?:value|total|amount))/i,
+    pattern:
+      /(?:(?:total|fixed)\s+contract|contract\s+(?:value|total|amount)|\bfixed[- ]price\b|\bfixed[- ](?:fee|budget|rate)\b|\bflat[- ](?:fee|rate)\b|\bper\s+project\b|\/\s*project\b|\bproject[- ](?:based|fee|total|budget)\b|\blump[- ]sum\b)/i,
   },
-  { period: "HOURLY", pattern: /(?:\/\s*h(?:r|our)?\b|\bper\s+hour\b|\bhourly\b|\bhr\b)/i },
-  { period: "DAILY", pattern: /(?:\/\s*day\b|\bper\s+day\b|\bdaily\b|\bday\s+rate\b)/i },
-  { period: "WEEKLY", pattern: /(?:\/\s*w(?:k|eek)\b|\bper\s+week\b|\bweekly\b)/i },
-  { period: "MONTHLY", pattern: /(?:\/\s*mo(?:nth)?\b|\bper\s+month\b|\bmonthly\b)/i },
+  { period: "HOURLY", pattern: /(?:\/\s*h(?:r|our)?\b|\bper\s+hour\b|\ban?\s+hour\b|\bhourly\b|\bhr\b)/i },
+  { period: "DAILY", pattern: /(?:\/\s*day\b|\bper\s+day\b|\ba\s+day\b|\bdaily\b|\bday\s+rate\b)/i },
+  { period: "WEEKLY", pattern: /(?:\/\s*w(?:k|eek)\b|\bper\s+week\b|\ba\s+week\b|\bweekly\b)/i },
+  { period: "MONTHLY", pattern: /(?:\/\s*mo(?:nth)?\b|\bper\s+month\b|\ba\s+month\b|\bmonthly\b)/i },
   {
     period: "YEARLY",
     pattern:
-      /(?:\/\s*(?:yr|year)\b|\bper\s+(?:year|annum)\b|\ba\s+year\b|\bannual(?:ly)?\b|\byearly\b|\bp\.?a\.?\b)/i,
+      /(?:\/\s*(?:yr|year|annum)\b|\bper\s+(?:year|annum)\b|\ba\s+year\b|\bannual(?:ly)?\b|\byearly\b|\bp\.?a\.?\b)/i,
   },
 ]
 
@@ -143,6 +151,12 @@ function normalizePeriod(value: unknown): SalaryPeriod | null {
 function currenciesIn(segment: string): CurrencyCode[] {
   const found: CurrencyCode[] = []
   for (const marker of CURRENCY_MARKERS) {
+    if (marker.currency === "USD" && found.some((code) => NON_USD_DOLLAR_CURRENCIES.has(code))) {
+      // A bare `$` paired with an explicit non-USD dollar code ("$250–750 AUD
+      // fixed price") is that currency's symbol, not a second USD figure.
+      if (EXPLICIT_USD_PATTERN.test(segment)) found.push("USD")
+      continue
+    }
     if (marker.pattern.test(segment)) found.push(marker.currency)
   }
   return found

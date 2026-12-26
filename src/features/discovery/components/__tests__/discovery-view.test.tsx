@@ -10,6 +10,7 @@ import type {
 const runDiscovery = vi.fn()
 const addJobByUrl = vi.fn()
 const saveDiscoveredJob = vi.fn()
+const saveDiscoveredJobs = vi.fn()
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
@@ -19,6 +20,7 @@ vi.mock("../../actions/discovery.actions", () => ({
   runDiscovery: (...args: unknown[]) => runDiscovery(...args),
   addJobByUrl: (...args: unknown[]) => addJobByUrl(...args),
   saveDiscoveredJob: (...args: unknown[]) => saveDiscoveredJob(...args),
+  saveDiscoveredJobs: (...args: unknown[]) => saveDiscoveredJobs(...args),
   probeCompanyBoards: vi.fn(),
 }))
 
@@ -38,7 +40,13 @@ vi.mock("next/navigation", () => ({
 }))
 
 afterEach(cleanup)
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  runDiscovery.mockReset()
+  addJobByUrl.mockReset()
+  saveDiscoveredJob.mockReset()
+  saveDiscoveredJobs.mockReset()
+})
 
 function candidate(overrides: Partial<DiscoveryCandidate> = {}): DiscoveryCandidate {
   return {
@@ -92,8 +100,12 @@ async function runWith(
       marketCountry={null}
     />
   )
-  fireEvent.click(screen.getByRole("button", { name: "Search" }))
+  fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
   await screen.findByText("Frontend Engineer")
+  await waitFor(() => {
+    const btn = screen.getByRole("button", { name: "Search profile roles" })
+    expect(btn.hasAttribute("disabled")).toBe(false)
+  })
 }
 
 describe("DiscoveryView save", () => {
@@ -697,7 +709,7 @@ describe("DiscoveryView multi-location grouping", () => {
       candidates: [atLocation("1", "Manila"), atLocation("3", "Davao")],
       sources: [],
     })
-    fireEvent.click(screen.getByRole("button", { name: "Search" }))
+    fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
 
     const next = await screen.findByRole("button", { name: /Also posted in Davao/ })
     expect(next.getAttribute("aria-expanded")).toBe("false")
@@ -723,5 +735,221 @@ describe("DiscoveryView multi-location grouping", () => {
 
     expect(screen.getByText("Globex · Cebu")).toBeTruthy()
     expect(screen.queryByText("Globex · Davao")).toBeNull()
+  })
+})
+
+describe("DiscoveryView quick search, source pills, cards, error banner, and batch save", () => {
+  it("keeps quick search, Add by URL, and Watched companies accessible when profile has 0 target roles", async () => {
+    runDiscovery.mockResolvedValue({
+      queries: ["Virtual Assistant"],
+      customQuery: { role: "Virtual Assistant", keywords: ["Notion", "Calendar"] },
+      candidates: [
+        candidate({
+          externalId: "va-1",
+          title: "Virtual Assistant",
+          companyName: "RemoteCo",
+          url: "https://example.com/jobs/va-1",
+          canonicalUrl: "https://example.com/jobs/va-1",
+        }),
+      ],
+      sources: [],
+    })
+
+    render(
+      <DiscoveryView
+        queries={[]}
+        activeTargetRoleCount={0}
+        atsWatchlist={{ greenhouse: [], lever: [], ashby: [], bamboohr: [], freshteam: [], workday: [] }}
+        requiresSponsorship={false}
+        marketCountry={null}
+      />
+    )
+
+    expect(screen.getByRole("button", { name: /Watched companies/ })).toBeTruthy()
+    expect(screen.getByLabelText("Have a link already?")).toBeTruthy()
+    expect(
+      screen.getByRole("link", { name: /add target roles in your Career Profile/i }).getAttribute("href")
+    ).toBe("/career-profile")
+
+    fireEvent.change(screen.getByLabelText("Quick job search"), {
+      target: { value: "Virtual Assistant" },
+    })
+    fireEvent.change(screen.getByLabelText("Quick search keywords (optional)"), {
+      target: { value: "Notion, Calendar" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Quick search" }))
+
+    await screen.findByText("Virtual Assistant")
+    expect(runDiscovery).toHaveBeenCalledWith({
+      customQuery: { role: "Virtual Assistant", keywords: ["Notion", "Calendar"] },
+    })
+    expect(screen.getByText(/Quick search: "Virtual Assistant"/)).toBeTruthy()
+  })
+
+  it("renders inspectable source status pills and filters loaded results by source", async () => {
+    await runWith(
+      [
+        candidate({
+          provider: "himalayas",
+          externalId: "h1",
+          title: "Frontend Engineer",
+          url: "https://himalayas.app/jobs/h1",
+          canonicalUrl: "https://himalayas.app/jobs/h1",
+        }),
+        candidate({
+          provider: "jobicy",
+          externalId: "j1",
+          title: "React Developer",
+          url: "https://jobicy.com/jobs/j1",
+          canonicalUrl: "https://jobicy.com/jobs/j1",
+        }),
+      ],
+      false,
+      [
+        { provider: "himalayas", label: "Himalayas", count: 1, ms: 420, status: "ok" },
+        { provider: "jobicy", label: "Jobicy", count: 1, ms: 1200, status: "ok" },
+        { provider: "workday", label: "Workday", count: 0, ms: 7000, status: "timeout" },
+        { provider: "lever", label: "Lever", count: 0, ms: 150, status: "error", detail: "http-500" },
+        { provider: "firecrawl", label: "Firecrawl", count: 0, ms: 0, status: "skipped", detail: "unconfigured" },
+      ]
+    )
+
+    const group = screen.getByRole("group", { name: "Filter by source" })
+    expect(group.textContent).toContain("420ms")
+    expect(group.textContent).toContain("1.2s")
+    expect(group.textContent).toContain("timed out")
+    expect(group.textContent).toContain("error")
+    expect(group.textContent).toContain("skipped")
+
+    const himalayasPill = screen.getByRole("button", { name: /Himalayas/ })
+    fireEvent.click(himalayasPill)
+
+    expect(himalayasPill.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByText("Frontend Engineer", { selector: "p" })).toBeTruthy()
+    expect(screen.queryByText("React Developer")).toBeNull()
+    expect(screen.getByText("Showing 1 of 2 postings")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: /All sources/ }))
+    expect(screen.getByText("React Developer")).toBeTruthy()
+    expect(screen.getByText("2 postings")).toBeTruthy()
+  })
+
+  it("filters loaded results by keyword and shows jobType badge and expandable description", async () => {
+    const longDescription =
+      "Build scalable design systems and collaborative frontend architecture across multiple product squads with TypeScript and React."
+    await runWith([
+      candidate({
+        externalId: "1",
+        title: "Frontend Engineer",
+        companyName: "Globex",
+        jobType: "CONTRACT",
+        description: longDescription,
+        url: "https://example.com/jobs/1",
+        canonicalUrl: "https://example.com/jobs/1",
+      }),
+      candidate({
+        externalId: "2",
+        title: "Staff Backend Engineer",
+        companyName: "Initech",
+        url: "https://example.com/jobs/2",
+        canonicalUrl: "https://example.com/jobs/2",
+      }),
+    ])
+
+    expect(screen.getByText("Contract", { selector: "span" })).toBeTruthy()
+    const expandBtn = screen.getByRole("button", { name: "Show more" })
+    expect(expandBtn.getAttribute("aria-expanded")).toBe("false")
+    fireEvent.click(expandBtn)
+    expect(screen.getByRole("button", { name: "Hide description" }).getAttribute("aria-expanded")).toBe("true")
+
+    fireEvent.change(screen.getByLabelText("Filter loaded results"), {
+      target: { value: "Initech" },
+    })
+    expect(screen.getByText("Staff Backend Engineer")).toBeTruthy()
+    expect(screen.queryByText("Frontend Engineer", { selector: "p" })).toBeNull()
+    expect(screen.getByText("Showing 1 of 2 postings")).toBeTruthy()
+  })
+
+  it("shows an inline role=alert error banner instead of empty state when runDiscovery errors", async () => {
+    runDiscovery.mockResolvedValue({ error: "Too many attempts. Please try again later." })
+    render(
+      <DiscoveryView
+        queries={["Frontend Engineer"]}
+        activeTargetRoleCount={1}
+        atsWatchlist={{ greenhouse: [], lever: [], ashby: [], bamboohr: [], freshteam: [], workday: [] }}
+        requiresSponsorship={false}
+        marketCountry={null}
+      />
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("Too many attempts. Please try again later.")
+    expect(alert.className).toContain("bg-error/10")
+    expect(alert.className).toContain("text-error")
+    expect(screen.queryByText("No postings came back")).toBeNull()
+  })
+
+  it("marks the results card aria-busy and dimmed while a re-search is in flight", async () => {
+    await runWith([candidate()])
+
+    let resolveSecond!: (value: unknown) => void
+    runDiscovery.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecond = resolve
+        })
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Search profile roles" }))
+
+    const resultsCard = screen.getByText("1 posting").closest("[aria-busy]")
+    try {
+      await waitFor(() => {
+        expect(resultsCard?.getAttribute("aria-busy")).toBe("true")
+        expect(resultsCard?.className).toContain("opacity-60")
+      })
+    } finally {
+      resolveSecond({ queries: ["Frontend Engineer"], candidates: [candidate()], sources: [] })
+    }
+    await waitFor(() => expect(resultsCard?.getAttribute("aria-busy")).toBe("false"))
+  })
+
+  it("batches Save all visible through saveDiscoveredJobs and caps at top 25", async () => {
+    const many = Array.from({ length: 28 }, (_, i) =>
+      candidate({
+        externalId: String(i + 1),
+        title: i === 0 ? "Frontend Engineer" : `Engineer ${i + 1}`,
+        companyName: `Company ${i + 1}`,
+        jobType: "FULL_TIME",
+        url: `https://example.com/jobs/${i + 1}`,
+        canonicalUrl: `https://example.com/jobs/${i + 1}`,
+      })
+    )
+    saveDiscoveredJobs.mockResolvedValue({
+      saved: many.slice(0, 25).map((c, i) => ({
+        key: c.canonicalUrl,
+        id: `saved-${i + 1}`,
+        duplicate: false,
+      })),
+      failed: 0,
+    })
+
+    await runWith(many)
+
+    const bulkButton = screen.getByRole("button", { name: "Save top 25 visible" })
+    fireEvent.click(bulkButton)
+
+    await waitFor(() => expect(saveDiscoveredJobs).toHaveBeenCalledTimes(1))
+    expect(saveDiscoveredJobs.mock.calls[0]?.[0]).toHaveLength(25)
+    expect(saveDiscoveredJobs.mock.calls[0]?.[0]?.[0]).toMatchObject({
+      jobType: "FULL_TIME",
+      externalId: "1",
+    })
+    expect(saveDiscoveredJob).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save all visible (3)" })).toBeTruthy()
+    )
   })
 })

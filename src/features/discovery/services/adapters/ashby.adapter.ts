@@ -1,8 +1,9 @@
 import { logger } from "@/shared/lib/logger"
 import { providerLabel } from "../../constants/providers"
-import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
-import { ADAPTER_FETCH_BUDGET_MS, fetchMemoized } from "./fetch-memo"
-import { matchesQuery, queryTokens } from "./query-match"
+import type { DiscoveryQuery, DiscoveryRunContext, RawPosting, SourceAdapter } from "../../types"
+import { interleaveBoards, reportBoardOutcomes, type BoardSearchOutcome } from "./board-utils"
+import { ADAPTER_FETCH_BUDGET_MS, fetchMemoized, isAbortError } from "./fetch-memo"
+import { buildQueryMatcher, matchesQuery } from "./query-match"
 
 /**
  * Ashby source adapter.
@@ -134,13 +135,13 @@ export function parseAshbyResponse(
   const jobs = (body as { jobs?: unknown }).jobs
   if (!Array.isArray(jobs)) return null
 
-  const tokens = queryTokens(query)
+  const matcher = buildQueryMatcher(query)
   const postings: RawPosting[] = []
   for (const job of jobs) {
     if (!job || typeof job !== "object") continue
     const entry = job as AshbyJob
     if (entry.isListed === false) continue
-    if (!matchesQuery(tokens, [asString(entry.title)])) continue
+    if (!matchesQuery(matcher, [asString(entry.title)])) continue
     const mapped = mapAshbyJob(entry, slug)
     if (mapped) postings.push(mapped)
   }
@@ -176,7 +177,7 @@ async function searchBoard(
   slug: string,
   query: DiscoveryQuery,
   signal: AbortSignal
-): Promise<RawPosting[]> {
+): Promise<BoardSearchOutcome> {
   try {
     const boardUrl = `${ASHBY_ENDPOINT}/${encodeURIComponent(slug)}?includeCompensation=true`
     const response = await fetchMemoized(
@@ -192,22 +193,25 @@ async function searchBoard(
 
     if (!response.ok) {
       log.warn("Ashby board returned a non-OK status", { status: response.status, slug })
-      return []
+      return { status: "error", detail: `http-${response.status}`, postings: [] }
     }
 
     const body: unknown = JSON.parse(response.text)
     const postings = parseAshbyResponse(body, slug, query)
     if (postings === null) {
       log.warn("Ashby response shape was not recognised", { slug })
-      return []
+      return { status: "error", detail: "invalid-payload", postings: [] }
     }
 
-    return postings
+    return { status: "ok", postings }
   } catch (err) {
     // Includes the AbortError from the caller's timeout. A dead board costs the
     // user that company's openings, never an error screen.
+    const aborted = signal.aborted || isAbortError(err)
     log.warn("Ashby board search failed", { err, slug })
-    return []
+    return aborted
+      ? { status: "timeout", postings: [] }
+      : { status: "error", detail: "network-error", postings: [] }
   }
 }
 
@@ -217,13 +221,20 @@ export const ashbyAdapter: SourceAdapter = {
 
   isConfigured: (context) => context.atsWatchlist.ashby.length > 0,
 
-  async search(query, signal, context) {
-    if (queryTokens(query).length === 0) return []
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
+    if (buildQueryMatcher(query).allTokens.length === 0) {
+      context?.reportStatus?.(ASHBY_PROVIDER_ID, "skipped", "empty-query")
+      return []
+    }
 
-    const boards = await Promise.all(
+    const outcomes = await Promise.all(
       context.atsWatchlist.ashby.map((slug) => searchBoard(slug, query, signal))
     )
+    reportBoardOutcomes(ASHBY_PROVIDER_ID, outcomes, context)
 
-    return boards.flat().slice(0, ASHBY_RESULT_LIMIT)
+    return interleaveBoards(
+      outcomes.map((outcome) => outcome.postings),
+      ASHBY_RESULT_LIMIT
+    )
   },
 }

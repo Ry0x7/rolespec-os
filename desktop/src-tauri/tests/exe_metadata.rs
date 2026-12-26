@@ -72,8 +72,22 @@ fn nsis_company_name_is_chryypt() {
 }
 
 #[test]
+fn release_workflow_verifies_chryypt_publisher() {
+    let workflow = read("../../.github/workflows/desktop.yml");
+    assert!(
+        workflow.contains("$binary.VersionInfo.CompanyName -ne 'Chryypt'"),
+        "desktop.yml must verify CompanyName is Chryypt"
+    );
+}
+
+#[test]
 fn no_stale_publisher_name_anywhere() {
-    for rel in ["Cargo.toml", "tauri.conf.json", "installer-hooks.nsh"] {
+    for rel in [
+        "Cargo.toml",
+        "tauri.conf.json",
+        "installer-hooks.nsh",
+        "../../.github/workflows/desktop.yml",
+    ] {
         assert!(
             !read(rel).contains("Chryypt Inc"),
             "{rel} still names a different publisher"

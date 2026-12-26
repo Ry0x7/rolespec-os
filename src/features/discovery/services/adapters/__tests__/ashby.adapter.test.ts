@@ -162,7 +162,7 @@ describe("ashbyAdapter.search", () => {
     expect(second).toHaveLength(2)
   })
 
-  it("keeps postings matching the title and drops the rest", async () => {
+  it("keeps postings matching the role (or keyword + role family) and drops generic/unrelated roles", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
       String(input).includes("/linear?")
         ? jsonResponse({
@@ -170,6 +170,8 @@ describe("ashbyAdapter.search", () => {
               ASHBY_JOB,
               { ...ASHBY_JOB, id: "2", title: "Account Executive" },
               { ...ASHBY_JOB, id: "3", title: "Staff Engineer" },
+              { ...ASHBY_JOB, id: "4", title: "Mechanical Engineer" },
+              { ...ASHBY_JOB, id: "5", title: "React Engineer" },
             ],
           })
         : jsonResponse({ jobs: [] })
@@ -177,7 +179,7 @@ describe("ashbyAdapter.search", () => {
 
     const postings = await ashbyAdapter.search(QUERY, new AbortController().signal, CONTEXT)
 
-    expect(postings.map((posting) => posting.externalId)).toEqual([ASHBY_JOB.id, "3"])
+    expect(postings.map((posting) => posting.externalId)).toEqual([ASHBY_JOB.id, "5"])
   })
 
   it("caps the total across boards", async () => {

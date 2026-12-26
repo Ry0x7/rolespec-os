@@ -146,6 +146,88 @@ describe("parseSalary — text postings", () => {
   })
 })
 
+describe("parseSalary — freelance fixed-price and board budget strings", () => {
+  it.each([
+    ["$250–750 USD fixed price", "USD", "250", "750"],
+    ["₹1000–2500 INR fixed price", "INR", "1000", "2500"],
+    ["₱15,000–₱25,000 PHP fixed price", "PHP", "15000", "25000"],
+    ["€300–600 EUR fixed-price", "EUR", "300", "600"],
+    ["£200–400 GBP per project", "GBP", "200", "400"],
+    ["$500 USD / project", "USD", "500", "500"],
+    ["up to $500 USD fixed price", "USD", "500", "500"],
+    ["from €300 EUR flat fee", "EUR", "300", "300"],
+    ["$250–750 AUD fixed price", "AUD", "250", "750"],
+  ])(
+    "classifies %s as CONTRACT without falsely annualizing it as hourly or yearly",
+    (salaryText, currency, min, max) => {
+      const salary = parseSalary({ salaryText })
+      expect(salary?.currency).toBe(currency)
+      expect(salary?.period).toBe("CONTRACT")
+      expect(amount(salary!.min)).toBe(min)
+      expect(amount(salary!.max)).toBe(max)
+      expect(salary?.annualMin).toBeNull()
+      expect(salary?.annualMax).toBeNull()
+      expect(salary?.reason).toBe("CONTRACT_TERM_MISSING")
+      expect(hasComparableAnnualRange(salary)).toBe(false)
+    }
+  )
+
+  it("reads Freelancer, Himalayas, and Jobicy recurring salary strings across currencies", () => {
+    const freelancerHourly = parseSalary({ salaryText: "$15–25 USD per hour" })
+    expect(freelancerHourly?.currency).toBe("USD")
+    expect(freelancerHourly?.period).toBe("HOURLY")
+    expect(amount(freelancerHourly!.annualMin)).toBe("31200")
+    expect(amount(freelancerHourly!.annualMax)).toBe("52000")
+    expect(freelancerHourly?.reason).toBeNull()
+
+    const himalayasContractor = parseSalary({ salaryText: "$65–120 USD / hour" })
+    expect(himalayasContractor?.currency).toBe("USD")
+    expect(himalayasContractor?.period).toBe("HOURLY")
+    expect(amount(himalayasContractor!.annualMin)).toBe("135200")
+    expect(amount(himalayasContractor!.annualMax)).toBe("249600")
+
+    const himalayasCad = parseSalary({ salaryText: "$100,000–$120,000 CAD / year" })
+    expect(himalayasCad?.currency).toBe("CAD")
+    expect(himalayasCad?.period).toBe("YEARLY")
+    expect(amount(himalayasCad!.annualMin)).toBe("100000")
+    expect(amount(himalayasCad!.annualMax)).toBe("120000")
+
+    const jobicyPhp = parseSalary({ salaryText: "PHP 50,000 - 80,000 / month" })
+    expect(jobicyPhp?.currency).toBe("PHP")
+    expect(jobicyPhp?.period).toBe("MONTHLY")
+    expect(amount(jobicyPhp!.annualMin)).toBe("600000")
+    expect(amount(jobicyPhp!.annualMax)).toBe("960000")
+
+    const jobicyEur = parseSalary({ salaryText: "EUR 60,000 - 75,000 yearly" })
+    expect(jobicyEur?.currency).toBe("EUR")
+    expect(jobicyEur?.period).toBe("YEARLY")
+    expect(amount(jobicyEur!.annualMin)).toBe("60000")
+
+    const jobicyGbp = parseSalary({ salaryText: "£45,000 - £55,000 GBP per year" })
+    expect(jobicyGbp?.currency).toBe("GBP")
+    expect(jobicyGbp?.period).toBe("YEARLY")
+    expect(amount(jobicyGbp!.annualMax)).toBe("55000")
+
+    const jobicyInr = parseSalary({ salaryText: "₹1,200,000 - ₹1,800,000 INR per year" })
+    expect(jobicyInr?.currency).toBe("INR")
+    expect(jobicyInr?.period).toBe("YEARLY")
+    expect(amount(jobicyInr!.annualMin)).toBe("1200000")
+  })
+
+  it("still rejects genuine multi-currency strings even when both use $", () => {
+    const salary = parseSalary({ salaryText: "$50 USD / $75 AUD per hour" })
+    expect(salary?.reason).toBe("MULTIPLE_CURRENCIES")
+    expect(salary?.currency).toBeNull()
+  })
+
+  it("does not mistake a Project Manager title for a per-project contract budget", () => {
+    const salary = parseSalary({ salaryText: "Project Manager — $120,000 per year" })
+    expect(salary?.period).toBe("YEARLY")
+    expect(amount(salary!.annualMin)).toBe("120000")
+    expect(salary?.reason).toBeNull()
+  })
+})
+
 describe("parseSalary — structured amounts", () => {
   it("reads a structured range with explicit currency and period", () => {
     const salary = parseSalary({

@@ -56,6 +56,7 @@ describe("parseArbeitnowResponse", () => {
         url: ARBEITNOW_JOB.url,
         location: "Berlin",
         workTypeHint: "remote",
+        jobTypeHint: "Full time",
         description: "<p>Wir suchen</p>",
         // `created_at` is unix seconds, not a date string.
         postedAt: new Date(1788530988 * 1000).toISOString(),
@@ -138,21 +139,28 @@ describe("arbeitnowAdapter.search", () => {
     expect(second).toHaveLength(1)
   })
 
-  it("keeps postings matching the title or tags and drops the rest", async () => {
+  it("keeps postings matching the title or role tags and drops unrelated titles", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse({
         data: [
           ARBEITNOW_JOB,
-          // Matches on a tag rather than the title.
-          { ...ARBEITNOW_JOB, slug: "b", title: "Werkstudent", tags: ["React"] },
+          // Matches on a specific role tag rather than the title.
+          { ...ARBEITNOW_JOB, slug: "b", title: "Werkstudent", tags: ["Frontend"] },
+          // Unrelated title carrying only an optional keyword tag is dropped.
+          { ...ARBEITNOW_JOB, slug: "d", title: "Account Executive", tags: ["React"] },
           { ...ARBEITNOW_JOB, slug: "c", title: "Pflegefachkraft", tags: ["Pflege"] },
         ],
       })
     )
 
-    const postings = await arbeitnowAdapter.search(QUERY, new AbortController().signal, CONTEXT)
+    const reportStatus = vi.fn()
+    const postings = await arbeitnowAdapter.search(QUERY, new AbortController().signal, {
+      ...CONTEXT,
+      reportStatus,
+    })
 
     expect(postings.map((posting) => posting.externalId)).toEqual([ARBEITNOW_JOB.slug, "b"])
+    expect(reportStatus).toHaveBeenCalledWith("arbeitnow", "ok")
   })
 
   it("caps the result count", async () => {

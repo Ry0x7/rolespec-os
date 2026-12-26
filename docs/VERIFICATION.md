@@ -20,6 +20,20 @@ On Windows 11 x64 with no prior install, the published v2.1.1 offered the update
 | 2.1.0 | `4CBB9AC7FE05A1947C09F71E30E5D14E988259AF5F743236F3541A65D13B49FB` |
 | 2.1.1 | `341F03B039AC1B447EFA1A9ABAED9A415C9B32BFBCD8AE3D7746A8EBDB5B22D8` |
 
+## Live job and freelance discovery (26 December 2026)
+
+Live end-to-end runs against public job boards, ATS boards, freelance marketplaces, isolated PostgreSQL 17.11 and the Next.js app (no mocks).
+
+| Flow | Live result |
+| --- | --- |
+| Job discovery (PH profile: Frontend + Full-Stack) | VERIFIED: 195–202 unique postings across Himalayas, Kalibrr, Greenhouse, OnlineJobs.ph, We Work Remotely, Ashby, Arbeitnow, Lever and Jobicy; 0 false risk flags |
+| Job discovery (non-tech ad-hoc: Customer Support) | VERIFIED: 179 unique postings in 1.2–1.9s; 0 false risk flags |
+| Find clients (web dev, VA, bookkeeping, AI, custom) | VERIFIED: 40 displayed (49–114 matched) per search in 0.4–1.2s across Freelancer.com, Himalayas, OnlineJobs.ph and We Work Remotely; 0 arrangement leaks |
+| Find clients (on-site Manila) | VERIFIED: 11–21 on-site/hybrid leads across Kalibrr and Freelancer local jobs; 0 remote leaks; PH Indeed and JobStreet links |
+| Browser E2E (`/jobs/discover` and `/clients`) | VERIFIED: search, quick search, source filters, brief expand and save to PostgreSQL (`salaryProvenance=POSTING_TEXT`, `riskLevel=NULL`); 0 console or 5xx errors |
+
+**Source notes:** Himalayas, Jobicy, We Work Remotely RSS, Kalibrr, OnlineJobs.ph, Arbeitnow, Freelancer.com, Greenhouse (11 defaults), Lever (updated defaults incl. Coins.ph), Ashby (6 defaults incl. Supabase) and BambooHR (`kumu`) returned HTTP 200 live. Remotive (disallowed `/api/*` in `robots.txt`, stale edge cache), Freshteam (sunsetted, soft-404), Reddit (`Disallow: /`, HTTP 403/429) and The Muse (Cloudflare challenge) are excluded from automated fetching.
+
 ## Provider and workflow runs (12 and 13 November 2026)
 
 Real `codex-cli` provider, real PostgreSQL.

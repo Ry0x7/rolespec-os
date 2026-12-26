@@ -48,6 +48,7 @@ describe("parseKalibrrResponse", () => {
         url: "https://www.kalibrr.com/c/squadzip-digital-space-explorer-inc/jobs/171137/web-developer-junior-to-mid",
         location: "Makati, National Capital Region (Metro Manila), Philippines",
         workTypeHint: "remote",
+        jobTypeHint: "Full time",
         salaryText: undefined,
         description: WFH_JOB?.description,
         postedAt: "2026-07-28T23:54:39.795076+00:00",
@@ -166,12 +167,14 @@ describe("kalibrrAdapter.search", () => {
     expect(postings).toHaveLength(KALIBRR_RESULT_LIMIT)
   })
 
-  it("returns an empty list on a non-OK status", async () => {
+  it("returns an empty list and reports error on a non-OK status", async () => {
+    const reportStatus = vi.fn()
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({}, 503))
 
     await expect(
-      kalibrrAdapter.search(QUERY, new AbortController().signal, CONTEXT)
+      kalibrrAdapter.search(QUERY, new AbortController().signal, { ...CONTEXT, reportStatus })
     ).resolves.toEqual([])
+    expect(reportStatus).toHaveBeenCalledWith("kalibrr", "error", "http-503")
   })
 
   it("returns an empty list on an unrecognised shape", async () => {

@@ -1,4 +1,4 @@
-import type { WorkType } from "@/generated/prisma/enums"
+import type { JobType, WorkType } from "@/generated/prisma/enums"
 
 /**
  * Job discovery contracts.
@@ -18,6 +18,15 @@ export interface DiscoveryQuery {
   /** Optional extra terms an adapter may fold into its own search syntax. */
   keywords?: string[]
 }
+
+/** Marketplace bid/applicant competition metrics, when the provider exposes them. */
+export interface PostingCompetition {
+  bidCount: number
+  bidAvg?: number
+}
+
+/** Per-provider execution outcome reported by an adapter during a run. */
+export type AdapterStatus = "ok" | "timeout" | "error" | "skipped"
 
 /**
  * A posting after an adapter has pulled the provider's field names apart, but
@@ -40,11 +49,15 @@ export interface RawPosting {
   location?: string
   /** The provider's own remote/hybrid/onsite wording, if it has one. */
   workTypeHint?: string
+  /** The provider's own employment/engagement wording (e.g. "Full-Time", "Contractor", "Part Time"). */
+  jobTypeHint?: string
   salaryText?: string
   /** May contain HTML; normalization strips and truncates it. */
   description?: string
   /** Whatever the provider calls a publication date, unparsed. */
   postedAt?: string
+  /** Marketplace competition stats (e.g. Freelancer bid count & average bid). */
+  competition?: PostingCompetition
   /** The provider's payload, untouched. */
   raw: Record<string, unknown>
 }
@@ -61,17 +74,20 @@ export interface NormalizedPosting {
   canonicalUrl: string
   location?: string
   workType?: WorkType
+  jobType?: JobType
   /** Free text; providers rarely give a parseable number. */
   salaryText?: string
   /** Plain text, HTML stripped, capped at the extension's 20k limit. */
   description?: string
   postedAt?: Date
+  /** Marketplace competition stats carried through from the provider. */
+  competition?: PostingCompetition
 }
 
 /**
  * Per-run, per-user settings an adapter may need. The ATS adapters have no
  * cross-company search endpoint, so they need to be told which boards to scan;
- * every other adapter ignores this.
+ * rate-limited or region/employment-aware adapters read the optional run fields.
  */
 export interface DiscoveryRunContext {
   atsWatchlist: {
@@ -83,6 +99,16 @@ export interface DiscoveryRunContext {
     /** Board URLs, not slugs: a Workday site needs a tenant, a data centre and a site id. */
     workday: string[]
   }
+  /** Per-run identifier so rate-limited adapters dedupe per run even across per-query AbortSignals. */
+  runId?: string
+  /** User's resolved country code (e.g. "PH") so country-aware boards can also fetch local-eligible remote roles. */
+  country?: string | null
+  /** Employment filter hint used by Find Clients to request freelance/contractor roles. */
+  employmentType?: "CONTRACTOR" | "ANY"
+  /** When true (e.g. Find Clients ONSITE mode), ask capable boards for local-only projects. */
+  localOnly?: boolean
+  /** Honest status reporting hook so adapters surface HTTP/parse/network errors, timeouts, and skips. */
+  reportStatus?: (provider: string, status: AdapterStatus, detail?: string) => void
 }
 
 /**

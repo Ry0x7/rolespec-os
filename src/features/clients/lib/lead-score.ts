@@ -1,3 +1,5 @@
+import type { PostingCompetition } from "@/features/discovery/types"
+import { parseSalary } from "@/features/ranking/salary"
 import type { JobType, WorkType } from "@/generated/prisma/enums"
 
 import type { ClientService } from "../data/services"
@@ -7,9 +9,10 @@ import type { ClientService } from "../data/services"
  *
  * A lead is a public post from someone who wants work done. The score answers
  * one question — "is this worth a proposal for the service I offer?" — from the
- * post's own words, how it is engaged, where the work happens, how fresh it is
- * and whether it carries scam signals. It is guidance, never a promise that a
- * client will reply, and it never becomes a claim about the user.
+ * post's own words, how it is engaged, whether it states a budget, how crowded
+ * it is, where the work happens, how fresh it is and whether it carries scam
+ * signals. It is guidance, never a promise that a client will reply, and it
+ * never becomes a claim about the user.
  */
 
 export type ClientArrangement = "REMOTE" | "ONSITE" | "ANY"
@@ -33,8 +36,12 @@ export interface LeadInput {
   description?: string
   location?: string
   workType?: WorkType
+  /** Structured employment/engagement type from the provider, when present. */
+  jobType?: JobType
   salaryText?: string
   postedAt?: Date
+  /** Marketplace competition stats (e.g. Freelancer proposal count). */
+  competition?: PostingCompetition
 }
 
 export interface LeadRisk {
@@ -62,6 +69,13 @@ const CLIENT_MARKETPLACES = new Set(["freelancer"])
 
 const DAY_MS = 86_400_000
 
+const HOURLY_PATTERN = /\bper hour\b|\bhourly\b|\/\s?(?:hr|hour)\b/
+const FIXED_PRICE_PATTERN = /\bfixed[- ]price\b|\bper project\b|\bone[- ]off\b|\bproject[- ]based\b/
+const PART_TIME_PATTERN = /\bpart[- ]time\b/
+const CONTRACT_ENGAGEMENT_PATTERN =
+  /\b(?:contract(?:or|ing)?\s+(?:role|position|basis|work|engagement|job|developer|designer|assistant)|on\s+(?:a\s+)?contract|contract[- ]to[- ]hire|freelance(?:r)?|retainer|independent\s+contractor)\b/
+const FULL_TIME_PATTERN = /\bfull[- ]time\b/
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
@@ -72,18 +86,65 @@ function containsTerm(haystack: string, term: string): boolean {
   return pattern.test(haystack)
 }
 
-export function detectEngagement(input: Pick<LeadInput, "title" | "description" | "salaryText">): LeadEngagement {
-  const text = `${input.title}\n${input.salaryText ?? ""}\n${input.description ?? ""}`.toLowerCase()
-  if (/\bper hour\b|\bhourly\b|\/\s?(?:hr|hour)\b/.test(text)) return "HOURLY"
-  if (/\bfixed[- ]price\b|\bper project\b|\bone[- ]off\b|\bproject[- ]based\b/.test(text)) return "FIXED_PRICE"
-  if (/\bpart[- ]time\b/.test(text)) return "PART_TIME"
-  if (/\bcontract(?:or)?\b|\bfreelance\b|\bretainer\b/.test(text)) return "CONTRACT"
-  if (/\bfull[- ]time\b/.test(text)) return "FULL_TIME"
+function normalizePlaceTokens(value: string): string {
+  const collapsed = value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return collapsed ? ` ${collapsed} ` : ""
+}
+
+export function detectEngagement(
+  input: Pick<LeadInput, "title" | "description" | "salaryText" | "jobType">
+): LeadEngagement {
+  const salary = (input.salaryText ?? "").toLowerCase()
+  const title = input.title.toLowerCase()
+  const body = (input.description ?? "").toLowerCase()
+  const text = `${title}\n${salary}\n${body}`
+
+  // Structured budget text ("$250–750 USD fixed price" / "$15–25 USD per hour")
+  // is authoritative over free-form description prose, which often mentions
+  // "hourly check-ins" inside a fixed-price project.
+  const salaryEngagement: LeadEngagement | null = FIXED_PRICE_PATTERN.test(salary)
+    ? "FIXED_PRICE"
+    : HOURLY_PATTERN.test(salary)
+      ? "HOURLY"
+      : null
+
+  // Trust structured provider employment/engagement type first before prose regex.
+  if (input.jobType) {
+    if (input.jobType === "PART_TIME") return "PART_TIME"
+    if (input.jobType === "FULL_TIME") return "FULL_TIME"
+    if (input.jobType === "INTERNSHIP") return "UNKNOWN"
+    // For CONTRACT / FREELANCE / TEMPORARY, check salary text, then title, then prose.
+    if (salaryEngagement) return salaryEngagement
+    if (FIXED_PRICE_PATTERN.test(title)) return "FIXED_PRICE"
+    if (HOURLY_PATTERN.test(title)) return "HOURLY"
+    if (HOURLY_PATTERN.test(body)) return "HOURLY"
+    if (FIXED_PRICE_PATTERN.test(body)) return "FIXED_PRICE"
+    return "CONTRACT"
+  }
+
+  if (salaryEngagement) return salaryEngagement
+  if (FIXED_PRICE_PATTERN.test(title)) return "FIXED_PRICE"
+  if (HOURLY_PATTERN.test(title)) return "HOURLY"
+  if (HOURLY_PATTERN.test(text)) return "HOURLY"
+  if (FIXED_PRICE_PATTERN.test(text)) return "FIXED_PRICE"
+  if (PART_TIME_PATTERN.test(text)) return "PART_TIME"
+  if (CONTRACT_ENGAGEMENT_PATTERN.test(text)) return "CONTRACT"
+  if (FULL_TIME_PATTERN.test(text)) return "FULL_TIME"
   return "UNKNOWN"
 }
 
-function jobTypeFor(provider: string, engagement: LeadEngagement): JobType | null {
-  if (CLIENT_MARKETPLACES.has(provider)) return "FREELANCE"
+function jobTypeFor(
+  lead: Pick<LeadInput, "provider" | "jobType">,
+  engagement: LeadEngagement
+): JobType | null {
+  if (lead.jobType) return lead.jobType
+  if (CLIENT_MARKETPLACES.has(lead.provider)) return "FREELANCE"
   if (engagement === "PART_TIME") return "PART_TIME"
   if (engagement === "FULL_TIME") return "FULL_TIME"
   if (engagement === "CONTRACT" || engagement === "FIXED_PRICE" || engagement === "HOURLY") return "CONTRACT"
@@ -109,14 +170,22 @@ export function effectiveWorkType(lead: Pick<LeadInput, "title" | "workType">): 
   return lead.workType
 }
 
-function locationMatches(postLocation: string | undefined, wanted: string | undefined): boolean {
-  const place = postLocation?.toLowerCase() ?? ""
+/** Whole-token location check so "LA" never matches "Manila" and "PH" never matches "Philadelphia". */
+export function locationMatches(postLocation: string | undefined, wanted: string | undefined): boolean {
+  const place = normalizePlaceTokens(postLocation ?? "")
+  if (!place) return false
   const tokens = (wanted ?? "")
-    .toLowerCase()
     .split(/[,/]+/)
-    .map((token) => token.trim())
+    .map((token) => normalizePlaceTokens(token).trim())
     .filter((token) => token.length >= 2)
-  return tokens.length > 0 && tokens.some((token) => place.includes(token))
+  return tokens.length > 0 && tokens.some((token) => place.includes(` ${token} `))
+}
+
+function hasValidStatedBudget(salaryText: string | undefined): boolean {
+  const trimmed = salaryText?.trim()
+  if (!trimmed) return false
+  const parsed = parseSalary({ salaryText: trimmed })
+  return Boolean(parsed && parsed.min !== null && parsed.reason !== "INVALID_RANGE")
 }
 
 export function scoreClientLead(
@@ -155,6 +224,13 @@ export function scoreClientLead(
     reasons.push(`${LEAD_ENGAGEMENT_LABELS[engagement]} work`)
   }
 
+  // Stated budget/pay: reward transparency honestly without inventing figures or converting currencies.
+  let budget = 0
+  if (hasValidStatedBudget(lead.salaryText)) {
+    budget = 5
+    reasons.push("Budget stated upfront")
+  }
+
   // Where the work happens.
   const workType = effectiveWorkType(lead)
   let arrangement = 0
@@ -170,11 +246,14 @@ export function scoreClientLead(
       if (locationMatches(lead.location, options.location)) {
         arrangement = 15
         reasons.push(`On site in ${lead.location}`)
+      } else if (options.location?.trim()) {
+        // When the user specified a city/area for on-site work, distant or
+        // un-geocoded postings must not outrank genuine local leads.
+        arrangement = -15
+        cautions.push(`On site, but not clearly near ${options.location}`)
       } else {
         arrangement = 6
-        cautions.push(
-          options.location ? `On site, but not clearly near ${options.location}` : "On site; check the location"
-        )
+        cautions.push("On site; check the location")
       }
     } else if (workType === "REMOTE") {
       cautions.push("Remote work, but you asked for on-site clients")
@@ -195,7 +274,25 @@ export function scoreClientLead(
     else cautions.push("Posted more than a month ago")
   }
 
-  let score = relevance + clientWork + arrangement + recency
+  // Marketplace competition (e.g. Freelancer.com proposal count), surfaced honestly when present.
+  let competitionAdjust = 0
+  if (
+    lead.competition &&
+    typeof lead.competition.bidCount === "number" &&
+    Number.isFinite(lead.competition.bidCount) &&
+    lead.competition.bidCount >= 0
+  ) {
+    const bidCount = Math.round(lead.competition.bidCount)
+    if (bidCount < 10) {
+      competitionAdjust = 3
+      reasons.push(`Low competition (${bidCount} ${bidCount === 1 ? "proposal" : "proposals"})`)
+    } else if (bidCount >= 50) {
+      competitionAdjust = -10
+      cautions.push(`Crowded post (${bidCount} proposals already)`)
+    }
+  }
+
+  let score = relevance + clientWork + budget + arrangement + recency + competitionAdjust
   if (options.risk?.level === "HIGH") {
     score -= 40
     cautions.unshift(...options.risk.reasons.slice(0, 2).map((reason) => `Scam signal: ${reason}`))
@@ -211,7 +308,7 @@ export function scoreClientLead(
     relevant: matchedTerms.length > 0,
     matchedTerms,
     engagement,
-    jobType: jobTypeFor(lead.provider, engagement),
+    jobType: jobTypeFor(lead, engagement),
     reasons,
     cautions,
   }

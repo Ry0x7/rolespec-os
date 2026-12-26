@@ -33,7 +33,11 @@ It's a **single-owner** app with no accounts, backed by a PostgreSQL database yo
     <td width="50%"><img src="screenshots/workspace.png" alt="Application pipeline" width="100%"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="screenshots/clients.png" alt="Find clients with live virtual assistant leads ranked by fit" width="100%"></td>
+    <td width="50%"><img src="screenshots/discover.png" alt="Live job discovery with quick search, source filters and fit ranking" width="100%"></td>
+    <td width="50%"><img src="screenshots/clients.png" alt="Find clients with live freelance leads, budgets and source filters" width="100%"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screenshots/clients-dark.png" alt="Find clients in dark mode" width="100%"></td>
     <td width="50%"><img src="screenshots/dashboard-dark.png" alt="Dashboard in dark mode" width="100%"></td>
   </tr>
 </table>
@@ -88,7 +92,7 @@ Scores and scam signals are guidance, not guarantees.
 
 ## Docs
 
-[Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Release notes](docs/releases/v2.3.0.md) · [Desktop](docs/DESKTOP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Release notes](docs/releases/v2.4.0.md) · [Desktop](docs/DESKTOP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Support
 

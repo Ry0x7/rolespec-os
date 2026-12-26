@@ -4,10 +4,12 @@ import type { RawPosting } from "../../types"
 import {
   MAX_DESCRIPTION_LENGTH,
   canonicalizeUrl,
+  decodeHtmlEntities,
   dedupePostings,
   normalizeAndDedupe,
   normalizeBatch,
   normalizePosting,
+  parseJobType,
   parseWorkType,
   stripHtml,
 } from "../normalize.service"
@@ -200,6 +202,38 @@ describe("stripHtml", () => {
     expect(stripHtml("<script>alert(1)</script\t\n bar>Real text")).toBe("Real text")
     expect(stripHtml("<style>.x{}</style >Real text")).toBe("Real text")
   })
+
+  it("decodes decimal and hexadecimal HTML entities without double-decoding", () => {
+    expect(decodeHtmlEntities("Frontend &#8211; React &amp; Next.js &#8217;26 &#x2014; &hellip;")).toBe(
+      "Frontend – React & Next.js ’26 — …"
+    )
+    expect(decodeHtmlEntities("&amp;#39;")).toBe("&#39;")
+    expect(stripHtml("<p>Senior Engineer &#8211; Remote &#x2022; Fast&#8230;</p>")).toBe(
+      "Senior Engineer – Remote • Fast…"
+    )
+  })
+})
+
+describe("parseJobType", () => {
+  it.each([
+    ["Full-Time", "FULL_TIME"],
+    ["full_time", "FULL_TIME"],
+    ["Part Time", "PART_TIME"],
+    ["Contractor", "CONTRACT"],
+    ["Contract", "CONTRACT"],
+    ["hourly freelance", "FREELANCE"],
+    ["fixed freelance", "FREELANCE"],
+    ["Gig", "FREELANCE"],
+    ["Internship", "INTERNSHIP"],
+    ["Temporary", "TEMPORARY"],
+  ])("maps %s to %s", (hint, expected) => {
+    expect(parseJobType(hint)).toBe(expected)
+  })
+
+  it("leaves unrecognised hints undefined", () => {
+    expect(parseJobType("Any")).toBeUndefined()
+    expect(parseJobType(undefined)).toBeUndefined()
+  })
 })
 
 describe("parseWorkType", () => {
@@ -218,15 +252,17 @@ describe("parseWorkType", () => {
 })
 
 describe("normalizePosting", () => {
-  it("maps a posting and derives the canonical URL", () => {
+  it("maps a posting and derives the canonical URL, jobType, and competition", () => {
     const result = normalizePosting(
       raw({
         url: "https://example.com/jobs/1?utm_campaign=z",
         location: "Worldwide",
         workTypeHint: "remote",
+        jobTypeHint: "Contractor",
         salaryText: "$80k - $100k",
         description: "<p>Ship <em>React</em></p>",
         postedAt: "2026-08-27T14:36:09",
+        competition: { bidCount: 14, bidAvg: 350 },
       })
     )
 
@@ -239,11 +275,28 @@ describe("normalizePosting", () => {
       canonicalUrl: "https://example.com/jobs/1",
       location: "Worldwide",
       workType: "REMOTE",
+      jobType: "CONTRACT",
       salaryText: "$80k - $100k",
       description: "Ship React",
+      competition: { bidCount: 14, bidAvg: 350 },
     })
     // A zone-less provider timestamp is read as UTC, not as local time.
     expect(result?.postedAt?.toISOString()).toBe("2026-08-27T14:36:09.000Z")
+  })
+
+  it("canonicalizes new built-in board URLs by dropping query decoration", () => {
+    expect(
+      canonicalizeUrl("https://himalayas.app/companies/acme/jobs/fe-1?utm_source=api&ref=home")
+    ).toBe("https://himalayas.app/companies/acme/jobs/fe-1")
+    expect(canonicalizeUrl("https://jobicy.com/jobs/12345-fe?ref=feed")).toBe(
+      "https://jobicy.com/jobs/12345-fe"
+    )
+    expect(canonicalizeUrl("https://weworkremotely.com/remote-jobs/acme-fe?source=rss")).toBe(
+      "https://weworkremotely.com/remote-jobs/acme-fe"
+    )
+    expect(canonicalizeUrl("https://www.freelancer.com/projects/web/build-site?w=f")).toBe(
+      "https://freelancer.com/projects/web/build-site"
+    )
   })
 
   it("returns null when a required field is missing", () => {
