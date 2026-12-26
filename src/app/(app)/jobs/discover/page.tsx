@@ -40,8 +40,9 @@ export default async function DiscoverJobsPage() {
       <div>
         <h1 className="text-2xl font-bold">Find jobs</h1>
         <p className="text-sm text-muted-foreground">
-          Postings found from the target roles in your Career Profile. Save the
-          ones worth tracking — nothing is applied to for you.
+          Postings found from the target roles in your Career Profile or a quick
+          ad-hoc search. Save the ones worth tracking — nothing is applied to for
+          you.
           {firecrawl.configured
             ? " Web search is on, so results can include company sites and smaller job boards."
             : " Web search is off. Add a Firecrawl key in Settings → AI to search beyond the built-in job boards."}
