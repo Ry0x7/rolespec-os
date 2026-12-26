@@ -151,20 +151,30 @@ describe("greenhouseAdapter.search", () => {
     expect(postings.map((posting) => posting.externalId)).toEqual(["8503792002", "3"])
   })
 
-  it("caps the total across boards", async () => {
-    // 15 matches per board, so the cap can only be hit by both boards together.
+  it("distributes the cap round-robin across boards so early boards cannot starve later ones", async () => {
+    // 30 matches per board: naive flat().slice(0, 25) would return 25 from gitlab and 0 from stripe.
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
       jsonResponse({
-        jobs: Array.from({ length: 15 }, (_unused, index) => ({
+        jobs: Array.from({ length: 30 }, (_unused, index) => ({
           ...GREENHOUSE_JOB,
+          company_name: String(input).includes("/gitlab/") ? "GitLab" : "Stripe",
           id: `${String(input).includes("/gitlab/") ? "gl" : "st"}-${index}`,
         })),
       })
     )
 
-    const postings = await greenhouseAdapter.search(QUERY, new AbortController().signal, CONTEXT)
+    const reportStatus = vi.fn()
+    const postings = await greenhouseAdapter.search(QUERY, new AbortController().signal, {
+      ...CONTEXT,
+      reportStatus,
+    })
 
     expect(postings).toHaveLength(GREENHOUSE_RESULT_LIMIT)
+    const gitlabCount = postings.filter((p) => p.companyName === "GitLab").length
+    const stripeCount = postings.filter((p) => p.companyName === "Stripe").length
+    expect(gitlabCount).toBe(13)
+    expect(stripeCount).toBe(12)
+    expect(reportStatus).toHaveBeenCalledWith("greenhouse", "ok", undefined)
   })
 
   it("keeps one board's results when the other slug fails", async () => {

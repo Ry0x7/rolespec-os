@@ -49,6 +49,7 @@ describe("parseOnlinejobsPage", () => {
       url: "https://www.onlinejobs.ph/jobseekers/job/squarespace-web-designer-developer-seo-digital-content-specialist-1728717",
       location: "Philippines (remote)",
       workTypeHint: "remote",
+      jobTypeHint: "Part Time",
       salaryText: "$7-10USD/hour",
       description: expect.stringContaining("highly capable, proactive person"),
       // `data-temp` is Manila wall-clock time with no zone.
@@ -72,6 +73,21 @@ describe("parseOnlinejobsPage", () => {
 
   it("leaves the salary unset when the cell is empty", () => {
     expect(parseOnlinejobsPage(FIXTURE)?.[2]?.salaryText).toBeUndefined()
+  })
+
+  it("extracts the employment badge into jobTypeHint and decodes numeric/hex HTML entities", () => {
+    const postings = parseOnlinejobsPage(FIXTURE)
+    expect(postings?.[0]?.jobTypeHint).toBe("Part Time")
+    expect(postings?.[2]?.jobTypeHint).toBe("Gig")
+
+    const withEntities = `<!-- Start -->
+      <a href="/jobseekers/job/senior-dev-999999">
+        <h4 class="fs-16 fw-700">Senior Dev &#8211; Client&#8217;s Team &#x2014; Fast <span class="badge full-time">Full Time</span></h4>
+      </a>
+    <!-- End -->`
+    const parsed = parseOnlinejobsPage(withEntities)
+    expect(parsed?.[0]?.title).toBe("Senior Dev – Client’s Team — Fast")
+    expect(parsed?.[0]?.jobTypeHint).toBe("Full Time")
   })
 
   it("parses every block on the page", () => {
@@ -135,14 +151,55 @@ describe("onlinejobsAdapter.search", () => {
     expect(results[1]).toEqual([])
   })
 
-  it("declines a second run inside the crawl delay even with a fresh signal", async () => {
+  it("dedupes across a run via context.runId even when each query has a fresh AbortSignal", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(htmlResponse(FIXTURE))
+    const reportStatus = vi.fn()
 
-    await onlinejobsAdapter.search(QUERY, new AbortController().signal, CONTEXT)
-    const second = await onlinejobsAdapter.search(QUERY, new AbortController().signal, CONTEXT)
+    const results = await Promise.all([
+      onlinejobsAdapter.search(QUERY, new AbortController().signal, {
+        ...CONTEXT,
+        runId: "run-shared-1",
+        reportStatus,
+      }),
+      onlinejobsAdapter.search({ role: "React Developer" }, new AbortController().signal, {
+        ...CONTEXT,
+        runId: "run-shared-1",
+        reportStatus,
+      }),
+    ])
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(second).toEqual([])
+    expect(results[0]).toHaveLength(3)
+    expect(results[1]).toEqual([])
+    expect(reportStatus).toHaveBeenCalledWith("onlinejobsph", "ok")
+    expect(reportStatus).toHaveBeenCalledWith("onlinejobsph", "skipped", "crawl-delay")
+  })
+
+  it("reuses cached results for the same keyword inside the crawl delay, and declines different keywords", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(htmlResponse(FIXTURE))
+    const reportStatus = vi.fn()
+
+    const first = await onlinejobsAdapter.search(QUERY, new AbortController().signal, {
+      ...CONTEXT,
+      runId: "run-a",
+      reportStatus,
+    })
+    const cachedRepeat = await onlinejobsAdapter.search(QUERY, new AbortController().signal, {
+      ...CONTEXT,
+      runId: "run-b",
+      reportStatus,
+    })
+    const differentKeyword = await onlinejobsAdapter.search(
+      { role: "Video Editor" },
+      new AbortController().signal,
+      { ...CONTEXT, runId: "run-c", reportStatus }
+    )
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(first).toHaveLength(3)
+    expect(cachedRepeat).toHaveLength(3)
+    expect(differentKeyword).toEqual([])
+    expect(reportStatus).toHaveBeenLastCalledWith("onlinejobsph", "skipped", "crawl-delay")
   })
 
   it("caps the result count", async () => {

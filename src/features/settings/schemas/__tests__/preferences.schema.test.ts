@@ -96,9 +96,10 @@ describe("parsePreferences", () => {
     expect(watchlist.bamboohr).toEqual([])
     expect(watchlist.freshteam).toEqual([])
     expect(watchlist.workday).toEqual([])
-    // The defaults ship with these, so an existing user must not inherit them.
+    // BambooHR still ships with a default, so an existing user must not inherit
+    // it; Freshteam was sunsetted and defaults to empty.
     expect(DEFAULT_ATS_COMPANY_WATCHLIST.bamboohr).toEqual(["kumu"])
-    expect(DEFAULT_ATS_COMPANY_WATCHLIST.freshteam).toEqual(["thinkingmachines"])
+    expect(DEFAULT_ATS_COMPANY_WATCHLIST.freshteam).toEqual([])
   })
 
   it("falls back to every default when the stored watchlist is malformed", () => {

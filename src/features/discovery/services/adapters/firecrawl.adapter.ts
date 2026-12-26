@@ -1,18 +1,19 @@
 import { logger } from "@/shared/lib/logger";
 import { providerLabel } from "../../constants/providers";
-import type { RawPosting, SourceAdapter } from "../../types";
-import { firecrawlSearch, mapWithConcurrency } from "../firecrawl.client";
+import type { DiscoveryQuery, DiscoveryRunContext, RawPosting, SourceAdapter } from "../../types";
+import { firecrawlSearchWithOutcome, mapWithConcurrency } from "../firecrawl.client";
 
 /**
  * Firecrawl web-search source adapter. No AI required.
  *
- * Each discovery query becomes one `firecrawlSearch` call (paginated inside
- * the client, capped at 2 pages). Hits are mapped straight to `RawPosting`
- * and normalized/deduped downstream like every other source.
+ * Each discovery query becomes one `firecrawlSearchWithOutcome` call (paginated
+ * inside the client, capped at 2 pages). Hits are mapped straight to
+ * `RawPosting` and normalized/deduped downstream like every other source.
  *
  * Graceful when no Firecrawl key is saved in Settings and none is in the
- * environment: `search` returns [] so the run continues on the free adapters.
- * Failures also return [], never throw.
+ * environment: `search` reports `"skipped"` (`"unconfigured"`) and returns `[]`
+ * so the run continues on the free adapters. Config lookup is memoized per run
+ * (`context.runId`) so multi-query runs never perform redundant DB reads.
  */
 
 /** Stored on saved jobs as `sourceProvider`. */
@@ -37,7 +38,7 @@ function inferCompany(title: string | undefined, url: string): string {
   if (!title) return hostName(url);
   const atParts = title.split(/\s+at\s+/i);
   if (atParts.length >= 2) {
-    const company = atParts[atParts.length - 1]?.trim().replace(/\s+[-–|].*$/, "").trim();
+    const company = atParts[atParts.length - 1]?.trim().replace(/\s+[-–—|].*$/, "").trim();
     if (company && company.length >= 2 && company.toLowerCase() !== title.toLowerCase()) {
       return company;
     }
@@ -84,20 +85,41 @@ export const firecrawlAdapter: SourceAdapter = {
   id: FIRECRAWL_PROVIDER_ID,
   label: providerLabel(FIRECRAWL_PROVIDER_ID),
 
-  async search(query, signal) {
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
     const term = [query.role, ...(query.keywords ?? []).slice(0, 3)]
       .map((part) => part.trim())
       .filter(Boolean)
       .join(" ");
-    if (!term) return [];
+    if (!term) {
+      context?.reportStatus?.(FIRECRAWL_PROVIDER_ID, "skipped", "empty-query");
+      return [];
+    }
 
-    const hits = await firecrawlSearch(`${term} jobs hiring`, FIRECRAWL_RESULT_LIMIT, signal);
-    // null = unconfigured → graceful fallback, run continues on free adapters.
-    if (hits === null) return [];
-    if (hits.length === 0) return [];
+    const outcome = await firecrawlSearchWithOutcome(
+      `${term} jobs hiring`,
+      FIRECRAWL_RESULT_LIMIT,
+      signal,
+      { runId: context?.runId }
+    );
+
+    if (outcome.status === "unconfigured") {
+      context?.reportStatus?.(FIRECRAWL_PROVIDER_ID, "skipped", "unconfigured");
+      return [];
+    }
+    if (outcome.status === "timeout") {
+      context?.reportStatus?.(FIRECRAWL_PROVIDER_ID, "timeout");
+      return [];
+    }
+    if (outcome.status === "error") {
+      context?.reportStatus?.(FIRECRAWL_PROVIDER_ID, "error", outcome.detail);
+      return [];
+    }
+
+    context?.reportStatus?.(FIRECRAWL_PROVIDER_ID, "ok");
+    if (outcome.hits.length === 0) return [];
 
     // Cap the mapping work; normalization/dedupe downstream handles the rest.
-    const slice = hits.slice(0, FIRECRAWL_RESULT_LIMIT * 2);
+    const slice = outcome.hits.slice(0, FIRECRAWL_RESULT_LIMIT * 2);
     const mapped = await mapWithConcurrency(slice, FIRECRAWL_CONCURRENCY, async (hit) =>
       mapFirecrawlHit(hit, query.role)
     );

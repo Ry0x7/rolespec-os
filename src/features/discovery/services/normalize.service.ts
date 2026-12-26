@@ -1,4 +1,4 @@
-import { WorkType } from "@/generated/prisma/enums"
+import { JobType, WorkType } from "@/generated/prisma/enums"
 import { normalizeUrl } from "@/shared/lib/url"
 import type { NormalizedPosting, RawPosting } from "../types"
 
@@ -13,26 +13,62 @@ export const MAX_DESCRIPTION_LENGTH = 20000
 /** Matches `createJobApplicationSchema`'s caps for the short fields. */
 export const MAX_SHORT_FIELD_LENGTH = 200
 
-const ENTITIES: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&apos;": "'",
-  "&nbsp;": " ",
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  hellip: "…",
+  bull: "•",
+  middot: "·",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  euro: "€",
+  pound: "£",
+  yen: "¥",
+}
+
+function decodeNumericCodePoint(code: number, fallback: string): string {
+  if (!Number.isInteger(code)) return fallback
+  if (code === 0xa0) return " "
+  const isPrintable =
+    code === 0x09 ||
+    code === 0x0a ||
+    code === 0x0d ||
+    (code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff))
+  if (!isPrintable) return fallback
+  try {
+    return String.fromCodePoint(code)
+  } catch {
+    return fallback
+  }
 }
 
 /**
- * The handful of entities a job board actually emits. Exported because one
- * provider (Greenhouse's single-posting endpoint) ships its body double-encoded
- * — entity-escaped HTML — which has to be decoded *before* `stripHtml`, not
- * after it as the pipeline below does.
+ * Decodes named, decimal (`&#8217;`), and hexadecimal (`&#x2019;`) HTML
+ * entities in a single pass so `&amp;#39;` is never double-decoded. Exported
+ * because Greenhouse's single-posting endpoint and RSS feeds ship entity-escaped
+ * HTML that must be decoded *before* `stripHtml`, not after it as the pipeline
+ * below does.
  */
 export function decodeHtmlEntities(value: string): string {
   return value.replace(
-    /&(?:amp|lt|gt|quot|apos|nbsp|#39);/gi,
-    (match) => ENTITIES[match.toLowerCase()] ?? match
+    /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi,
+    (match, dec: string | undefined, hex: string | undefined, named: string | undefined) => {
+      if (dec !== undefined) return decodeNumericCodePoint(Number.parseInt(dec, 10), match)
+      if (hex !== undefined) return decodeNumericCodePoint(Number.parseInt(hex, 16), match)
+      if (named !== undefined) return NAMED_ENTITIES[named.toLowerCase()] ?? match
+      return match
+    }
   )
 }
 
@@ -110,6 +146,10 @@ const HOST_RULES: Record<string, HostRule> = {
   "remotive.com": DROP_ALL_QUERY,
   "arbeitnow.com": DROP_ALL_QUERY,
   "onlinejobs.ph": DROP_ALL_QUERY,
+  "himalayas.app": DROP_ALL_QUERY,
+  "jobicy.com": DROP_ALL_QUERY,
+  "weworkremotely.com": DROP_ALL_QUERY,
+  "freelancer.com": DROP_ALL_QUERY,
   "indeed.com": { keepOnly: ["jk"] },
 }
 
@@ -242,13 +282,56 @@ export function parseWorkType(hint: string | undefined): WorkType | undefined {
   return undefined
 }
 
+/**
+ * Maps a provider's own employment/engagement wording onto `JobType`. Anything
+ * unrecognised (e.g. "Any") stays undefined rather than being guessed.
+ */
+export function parseJobType(hint: string | undefined): JobType | undefined {
+  const value = hint?.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim() ?? ""
+  if (!value) return undefined
+  if (/\bfreelance\b|\bgig\b/.test(value)) return JobType.FREELANCE
+  if (/\bintern(?:ship)?\b/.test(value)) return JobType.INTERNSHIP
+  if (/\bcontract(?:or|ing)?\b/.test(value)) return JobType.CONTRACT
+  if (/\bpart\s*time\b/.test(value)) return JobType.PART_TIME
+  if (/\bfull\s*time\b/.test(value)) return JobType.FULL_TIME
+  if (/\btemporary\b/.test(value)) return JobType.TEMPORARY
+  return undefined
+}
+
 function parseDate(value: string | undefined): Date | undefined {
   if (!value) return undefined
-  // Remotive publishes naive timestamps ("2026-08-27T14:36:09"); JS would read
-  // those as local time, so an explicit Z keeps every provider on UTC.
-  const withZone = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(value) ? `${value}Z` : value
-  const date = new Date(withZone)
+  // Remotive and Jobicy can publish naive timestamps ("2026-08-27T14:36:09" or
+  // "2026-12-26 11:31:29"); JS would read those as local time, so an explicit Z
+  // keeps every provider on UTC.
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)
+    ? `${value.replace(" ", "T")}Z`
+    : /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(value)
+      ? `${value}Z`
+      : value
+  const date = new Date(normalized)
   return Number.isNaN(date.getTime()) ? undefined : date
+}
+
+function cleanCompetition(
+  competition: RawPosting["competition"]
+): NormalizedPosting["competition"] {
+  if (!competition) return undefined
+  if (
+    typeof competition.bidCount !== "number" ||
+    !Number.isFinite(competition.bidCount) ||
+    competition.bidCount < 0
+  ) {
+    return undefined
+  }
+  const bidAvg =
+    typeof competition.bidAvg === "number" &&
+    Number.isFinite(competition.bidAvg) &&
+    competition.bidAvg >= 0
+      ? competition.bidAvg
+      : undefined
+  return bidAvg !== undefined
+    ? { bidCount: Math.round(competition.bidCount), bidAvg }
+    : { bidCount: Math.round(competition.bidCount) }
 }
 
 /**
@@ -264,6 +347,7 @@ export function normalizePosting(posting: RawPosting): NormalizedPosting | null 
   const description = posting.description
     ? stripHtml(posting.description).slice(0, MAX_DESCRIPTION_LENGTH)
     : undefined
+  const competition = cleanCompetition(posting.competition)
 
   return {
     provider: posting.provider,
@@ -274,9 +358,11 @@ export function normalizePosting(posting: RawPosting): NormalizedPosting | null 
     canonicalUrl: canonicalizeUrl(url),
     location: cleanShort(posting.location),
     workType: parseWorkType(posting.workTypeHint),
+    jobType: parseJobType(posting.jobTypeHint),
     salaryText: cleanShort(posting.salaryText),
     description: description || undefined,
     postedAt: parseDate(posting.postedAt),
+    ...(competition ? { competition } : {}),
   }
 }
 

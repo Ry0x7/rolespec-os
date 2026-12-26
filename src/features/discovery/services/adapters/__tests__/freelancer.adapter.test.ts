@@ -22,6 +22,7 @@ const HOURLY_PROJECT = {
   type: "hourly",
   currency: { code: "USD", sign: "$" },
   budget: { minimum: 15, maximum: 25 },
+  bid_stats: { bid_count: 14, bid_avg: 20.5 },
   hourly_project_info: { commitment: { hours: 40, interval: "week" } },
   description: "Saya membutuhkan bantuan untuk menyiapkan satu akun Gmail bisnis.",
   preview_description: "Saya membutuhkan bantuan",
@@ -72,16 +73,21 @@ describe("mapFreelancerProject", () => {
       url: "https://www.freelancer.com/projects/zapier/Integrasi-Gmail-WhatsApp-Instagram",
       location: "Remote",
       workTypeHint: "remote",
+      jobTypeHint: "hourly freelance",
       salaryText: "$15–25 USD per hour",
+      competition: { bidCount: 14, bidAvg: 20.5 },
       postedAt: new Date(1795736835 * 1000).toISOString(),
     })
     expect(posting.description).toContain("Skills requested: Automation, Zapier")
+    expect(normalizePosting(posting)?.jobType).toBe("FREELANCE")
+    expect(normalizePosting(posting)?.competition).toEqual({ bidCount: 14, bidAvg: 20.5 })
   })
 
   it("keeps an on-site project on-site with its own place", () => {
     const posting = mapFreelancerProject(FIXED_LOCAL_PROJECT)!
     expect(posting.location).toBe("Brisbane, Australia")
     expect(posting.workTypeHint).toBe("onsite")
+    expect(posting.jobTypeHint).toBe("fixed freelance")
     expect(posting.salaryText).toBe("$250–750 AUD fixed price")
     expect(normalizePosting(posting)?.workType).toBe("ONSITE")
   })
@@ -114,32 +120,54 @@ describe("parseFreelancerResponse", () => {
 })
 
 describe("freelancerAdapter.search", () => {
-  it("sends one capped query with the full description and skill tags", async () => {
+  it("sends role-only query without keyword stuffing and supports localOnly", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(jsonResponse({ status: "success", result: { projects: [HOURLY_PROJECT], total_count: 1 } }))
+    const reportStatus = vi.fn()
     const postings = await freelancerAdapter.search(
-      { role: "AI automation", keywords: ["n8n"] },
+      { role: "AI automation", keywords: ["n8n", "zapier", "python"] },
       new AbortController().signal,
-      CONTEXT
+      { ...CONTEXT, localOnly: true, reportStatus }
     )
     expect(postings).toHaveLength(1)
     const url = new URL(String(fetchMock.mock.calls[0]![0]))
     expect(url.origin + url.pathname).toBe("https://www.freelancer.com/api/projects/0.1/projects/active/")
-    expect(url.searchParams.get("query")).toBe("AI automation n8n")
+    expect(url.searchParams.get("query")).toBe("AI automation")
     expect(url.searchParams.get("limit")).toBe(String(FREELANCER_RESULT_LIMIT))
     expect(url.searchParams.get("full_description")).toBe("true")
     expect(url.searchParams.get("job_details")).toBe("true")
+    expect(url.searchParams.get("local_jobs_only")).toBe("true")
+    expect(reportStatus).toHaveBeenCalledWith("freelancer", "ok")
   })
 
-  it("returns an empty list on an error status, a bad shape or a network failure", async () => {
+  it("returns an empty list and reports error on an error status, a bad shape or a network failure", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch")
+    const reportStatus = vi.fn()
     fetchMock.mockResolvedValueOnce(jsonResponse({}, 503))
-    expect(await freelancerAdapter.search({ role: "Virtual assistant" }, new AbortController().signal, CONTEXT)).toEqual([])
+    expect(
+      await freelancerAdapter.search({ role: "Virtual assistant" }, new AbortController().signal, {
+        ...CONTEXT,
+        reportStatus,
+      })
+    ).toEqual([])
+    expect(reportStatus).toHaveBeenLastCalledWith("freelancer", "error", "http-503")
     fetchMock.mockResolvedValueOnce(jsonResponse({ unexpected: true }))
-    expect(await freelancerAdapter.search({ role: "Virtual assistant" }, new AbortController().signal, CONTEXT)).toEqual([])
+    expect(
+      await freelancerAdapter.search({ role: "Virtual assistant" }, new AbortController().signal, {
+        ...CONTEXT,
+        reportStatus,
+      })
+    ).toEqual([])
+    expect(reportStatus).toHaveBeenLastCalledWith("freelancer", "error", "invalid-payload")
     fetchMock.mockRejectedValueOnce(new Error("offline"))
-    expect(await freelancerAdapter.search({ role: "Virtual assistant" }, new AbortController().signal, CONTEXT)).toEqual([])
+    expect(
+      await freelancerAdapter.search({ role: "Virtual assistant" }, new AbortController().signal, {
+        ...CONTEXT,
+        reportStatus,
+      })
+    ).toEqual([])
+    expect(reportStatus).toHaveBeenLastCalledWith("freelancer", "error", "network-error")
   })
 
   it("makes no request for a blank query", async () => {

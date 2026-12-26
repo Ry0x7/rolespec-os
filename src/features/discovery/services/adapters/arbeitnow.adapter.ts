@@ -1,8 +1,8 @@
 import { logger } from "@/shared/lib/logger"
 import { providerLabel } from "../../constants/providers"
-import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
-import { fetchMemoized } from "./fetch-memo"
-import { matchesQuery, queryTokens } from "./query-match"
+import type { DiscoveryQuery, DiscoveryRunContext, RawPosting, SourceAdapter } from "../../types"
+import { ADAPTER_FETCH_BUDGET_MS, fetchMemoized, isAbortError } from "./fetch-memo"
+import { buildQueryMatcher, matchesQuery } from "./query-match"
 
 /**
  * Arbeitnow source adapter.
@@ -42,6 +42,7 @@ interface ArbeitnowJob {
   remote?: unknown
   description?: unknown
   tags?: unknown
+  job_types?: unknown
   created_at?: unknown
 }
 
@@ -55,6 +56,14 @@ function asString(value: unknown): string | undefined {
 function asTags(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return value.filter((tag): tag is string => typeof tag === "string")
+}
+
+function asJobTypeHint(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return asString(value)
+  const parts = value
+    .map((entry) => asString(entry))
+    .filter((entry): entry is string => Boolean(entry))
+  return parts.length > 0 ? parts.join(", ") : undefined
 }
 
 /** `created_at` is unix seconds; normalization wants something Date can parse. */
@@ -87,6 +96,7 @@ export function mapArbeitnowJob(job: ArbeitnowJob): RawPosting | null {
     // Only a true flag is trustworthy: postings with `remote: false` still turn
     // up with "oder remote" in their location text, so false means "unstated".
     workTypeHint: job.remote === true ? "remote" : undefined,
+    jobTypeHint: asJobTypeHint(job.job_types),
     description: asString(job.description),
     postedAt: asPostedAt(job.created_at),
     raw: job as Record<string, unknown>,
@@ -99,12 +109,12 @@ export function parseArbeitnowResponse(body: unknown, query: DiscoveryQuery): Ra
   const data = (body as { data?: unknown }).data
   if (!Array.isArray(data)) return null
 
-  const tokens = queryTokens(query)
+  const matcher = buildQueryMatcher(query)
   const postings: RawPosting[] = []
   for (const job of data) {
     if (!job || typeof job !== "object") continue
     const entry = job as ArbeitnowJob
-    if (!matchesQuery(tokens, [asString(entry.title), ...asTags(entry.tags)])) continue
+    if (!matchesQuery(matcher, [asString(entry.title), ...asTags(entry.tags)])) continue
     const mapped = mapArbeitnowJob(entry)
     if (mapped) postings.push(mapped)
   }
@@ -115,21 +125,30 @@ export const arbeitnowAdapter: SourceAdapter = {
   id: ARBEITNOW_PROVIDER_ID,
   label: providerLabel(ARBEITNOW_PROVIDER_ID),
 
-  async search(query, signal) {
-    if (queryTokens(query).length === 0) return []
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
+    if (buildQueryMatcher(query).allTokens.length === 0) {
+      context?.reportStatus?.(ARBEITNOW_PROVIDER_ID, "skipped", "empty-query")
+      return []
+    }
 
     try {
-      const response = await fetchMemoized(ARBEITNOW_ENDPOINT, {
-        signal,
-        cache: "no-store",
-        headers: { accept: "application/json", "user-agent": USER_AGENT },
-      })
+      const response = await fetchMemoized(
+        ARBEITNOW_ENDPOINT,
+        {
+          signal,
+          cache: "no-store",
+          headers: { accept: "application/json", "user-agent": USER_AGENT },
+        },
+        ARBEITNOW_ENDPOINT,
+        ADAPTER_FETCH_BUDGET_MS
+      )
 
       if (!response.ok) {
         log.warn("Arbeitnow search returned a non-OK status", {
           status: response.status,
           role: query.role,
         })
+        context?.reportStatus?.(ARBEITNOW_PROVIDER_ID, "error", `http-${response.status}`)
         return []
       }
 
@@ -137,14 +156,22 @@ export const arbeitnowAdapter: SourceAdapter = {
       const postings = parseArbeitnowResponse(body, query)
       if (postings === null) {
         log.warn("Arbeitnow response shape was not recognised", { role: query.role })
+        context?.reportStatus?.(ARBEITNOW_PROVIDER_ID, "error", "invalid-payload")
         return []
       }
 
+      context?.reportStatus?.(ARBEITNOW_PROVIDER_ID, "ok")
       return postings.slice(0, ARBEITNOW_RESULT_LIMIT)
     } catch (err) {
       // Includes the AbortError from the caller's timeout. A dead source costs
       // the user an empty list, never an error screen.
+      const aborted = signal.aborted || isAbortError(err)
       log.warn("Arbeitnow search failed", { err, role: query.role })
+      context?.reportStatus?.(
+        ARBEITNOW_PROVIDER_ID,
+        aborted ? "timeout" : "error",
+        aborted ? undefined : "network-error"
+      )
       return []
     }
   },

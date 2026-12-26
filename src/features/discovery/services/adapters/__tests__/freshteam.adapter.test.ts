@@ -6,6 +6,7 @@ import {
   freshteamAdapter,
   freshteamCompanyName,
   freshteamLocation,
+  isFreshteamSoft404,
   parseFreshteamPage,
 } from "../freshteam.adapter"
 import { clearFetchMemo } from "../fetch-memo"
@@ -218,6 +219,25 @@ describe("freshteamAdapter", () => {
     clearFetchMemo()
     vi.spyOn(globalThis, "fetch").mockResolvedValue(htmlResponse("<html></html>") as never)
     expect(await freshteamAdapter.search(QUERY, signal, CONTEXT)).toEqual([])
+  })
+
+  it("detects Freshteam soft-404 HTML and reports error via reportStatus", async () => {
+    const soft404Html = `<!DOCTYPE html><html><head><link href="/assets/404.css" rel="stylesheet"/></head>
+      <body><div class="invalid-domain-wrapper">We couldn't find thinkingmachines.freshteam.com</div></body></html>`
+
+    expect(isFreshteamSoft404(soft404Html)).toBe(true)
+    expect(parseFreshteamPage(soft404Html, "thinkingmachines", QUERY)).toBeNull()
+
+    const reportStatus = vi.fn()
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(htmlResponse(soft404Html, 200) as never)
+
+    expect(
+      await freshteamAdapter.search(QUERY, new AbortController().signal, {
+        ...CONTEXT,
+        reportStatus,
+      })
+    ).toEqual([])
+    expect(reportStatus).toHaveBeenCalledWith("freshteam", "error", "soft-404")
   })
 
   it("caps what one query can return", async () => {

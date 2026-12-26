@@ -7,6 +7,9 @@
  * there is still one place to change it.
  */
 export const PROVIDER_LABELS: Record<string, string> = {
+  himalayas: "Himalayas",
+  jobicy: "Jobicy",
+  weworkremotely: "We Work Remotely",
   remotive: "Remotive",
   arbeitnow: "Arbeitnow",
   greenhouse: "Greenhouse",

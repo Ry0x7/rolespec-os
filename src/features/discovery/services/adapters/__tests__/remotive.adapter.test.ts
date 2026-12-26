@@ -53,6 +53,7 @@ describe("parseRemotiveResponse", () => {
         url: REMOTIVE_JOB.url,
         location: "LATAM, Europe, USA",
         workTypeHint: "remote",
+        jobTypeHint: "full_time",
         // An empty `salary` string is treated as absent, not as "".
         salaryText: undefined,
         description: "<p>Are you a talented Senior Developer?</p>",
@@ -109,27 +110,42 @@ describe("remotiveAdapter.search", () => {
     expect(init.signal).toBe(controller.signal)
   })
 
-  it("caps the result count even if the source ignores the limit", async () => {
+  it("caps the result count even if the source ignores the limit and filters locally", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse({
-        jobs: Array.from({ length: 60 }, (_unused, index) => ({
-          ...REMOTIVE_JOB,
-          id: index,
-        })),
+        jobs: [
+          { ...REMOTIVE_JOB, id: 9999, title: "Senior Accountant", tags: ["finance"], category: "Finance" },
+          ...Array.from({ length: 60 }, (_unused, index) => ({
+            ...REMOTIVE_JOB,
+            id: index,
+          })),
+        ],
       })
     )
 
-    const postings = await remotiveAdapter.search({ role: "Engineer" }, new AbortController().signal, CONTEXT)
+    const reportStatus = vi.fn()
+    const postings = await remotiveAdapter.search(
+      { role: "React Developer" },
+      new AbortController().signal,
+      { ...CONTEXT, reportStatus }
+    )
 
     expect(postings).toHaveLength(REMOTIVE_RESULT_LIMIT)
+    expect(postings.some((p) => p.externalId === "9999")).toBe(false)
+    expect(reportStatus).toHaveBeenCalledWith("remotive", "ok")
   })
 
-  it("returns an empty list on a non-OK status", async () => {
+  it("returns an empty list and reports error on a non-OK status", async () => {
+    const reportStatus = vi.fn()
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({}, 503))
 
     await expect(
-      remotiveAdapter.search({ role: "Engineer" }, new AbortController().signal, CONTEXT)
+      remotiveAdapter.search({ role: "Engineer" }, new AbortController().signal, {
+        ...CONTEXT,
+        reportStatus,
+      })
     ).resolves.toEqual([])
+    expect(reportStatus).toHaveBeenCalledWith("remotive", "error", "http-503")
   })
 
   it("returns an empty list on an unrecognised shape", async () => {

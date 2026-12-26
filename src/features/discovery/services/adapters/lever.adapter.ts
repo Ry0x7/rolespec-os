@@ -1,8 +1,9 @@
 import { logger } from "@/shared/lib/logger"
 import { providerLabel } from "../../constants/providers"
-import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
+import type { DiscoveryQuery, DiscoveryRunContext, RawPosting, SourceAdapter } from "../../types"
+import { interleaveBoards, reportBoardOutcomes, type BoardSearchOutcome } from "./board-utils"
 import { ADAPTER_FETCH_BUDGET_MS, fetchMemoized, isAbortError } from "./fetch-memo"
-import { matchesQuery, queryTokens } from "./query-match"
+import { buildQueryMatcher, matchesQuery } from "./query-match"
 
 /**
  * Lever source adapter.
@@ -105,12 +106,12 @@ export function parseLeverResponse(
 ): RawPosting[] | null {
   if (!Array.isArray(body)) return null
 
-  const tokens = queryTokens(query)
+  const matcher = buildQueryMatcher(query)
   const postings: RawPosting[] = []
   for (const item of body) {
     if (!item || typeof item !== "object") continue
     const entry = item as LeverPosting
-    if (!matchesQuery(tokens, [asString(entry.text)])) continue
+    if (!matchesQuery(matcher, [asString(entry.text)])) continue
     const mapped = mapLeverPosting(entry, slug)
     if (mapped) postings.push(mapped)
   }
@@ -122,7 +123,7 @@ async function searchBoard(
   slug: string,
   query: DiscoveryQuery,
   signal: AbortSignal
-): Promise<RawPosting[]> {
+): Promise<BoardSearchOutcome> {
   // The adapter reports one number for the whole fan-out, so a slow run only
   // says "Lever". This says which board. Debug level: one line per board per
   // query is noise in normal use and exactly what is wanted when hunting a
@@ -153,7 +154,7 @@ async function searchBoard(
     if (!response.ok) {
       log.warn("Lever board returned a non-OK status", { status: response.status, slug })
       done(`http-${response.status}`, 0)
-      return []
+      return { status: "error", detail: `http-${response.status}`, postings: [] }
     }
 
     const body: unknown = JSON.parse(response.text)
@@ -161,17 +162,20 @@ async function searchBoard(
     if (postings === null) {
       log.warn("Lever response shape was not recognised", { slug })
       done("unrecognised", 0)
-      return []
+      return { status: "error", detail: "invalid-payload", postings: [] }
     }
 
     done("ok", postings.length)
-    return postings
+    return { status: "ok", postings }
   } catch (err) {
     // Includes the AbortError from the caller's timeout. A dead board costs the
     // user that company's openings, never an error screen.
+    const aborted = signal.aborted || isAbortError(err)
     log.warn("Lever board search failed", { err, slug })
-    done(signal.aborted || isAbortError(err) ? "aborted" : "error", 0)
-    return []
+    done(aborted ? "aborted" : "error", 0)
+    return aborted
+      ? { status: "timeout", postings: [] }
+      : { status: "error", detail: "network-error", postings: [] }
   }
 }
 
@@ -181,13 +185,20 @@ export const leverAdapter: SourceAdapter = {
 
   isConfigured: (context) => context.atsWatchlist.lever.length > 0,
 
-  async search(query, signal, context) {
-    if (queryTokens(query).length === 0) return []
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
+    if (buildQueryMatcher(query).allTokens.length === 0) {
+      context?.reportStatus?.(LEVER_PROVIDER_ID, "skipped", "empty-query")
+      return []
+    }
 
-    const boards = await Promise.all(
+    const outcomes = await Promise.all(
       context.atsWatchlist.lever.map((slug) => searchBoard(slug, query, signal))
     )
+    reportBoardOutcomes(LEVER_PROVIDER_ID, outcomes, context)
 
-    return boards.flat().slice(0, LEVER_RESULT_LIMIT)
+    return interleaveBoards(
+      outcomes.map((outcome) => outcome.postings),
+      LEVER_RESULT_LIMIT
+    )
   },
 }

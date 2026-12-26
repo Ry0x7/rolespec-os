@@ -3,16 +3,24 @@
  * plain fetch against the Firecrawl v1 API.
  *
  * Two operations:
- * - `firecrawlSearch`: `/v1/search` for a role query → list of hits (url/title/description).
+ * - `firecrawlSearch` / `firecrawlSearchWithOutcome`: `/v1/search` for a role
+ *   query → list of hits (url/title/description).
  * - `firecrawlScrape`: `/v1/scrape` for one posting URL → markdown/html of the page.
  *
- * Both return null when no key is configured so callers fall back to the
- * direct-fetch pipeline. The key and optional self-hosted address come from the
- * Settings-backed integration row first, then the environment. Results are
- * cached in-memory for 15 minutes and failures are never cached.
+ * Both return null (or `{ status: "unconfigured" }`) when no key is configured
+ * so callers fall back to the direct-fetch pipeline. The key and optional
+ * self-hosted address come from the Settings-backed integration row first, then
+ * the environment. Results are cached in-memory for 15 minutes and failures are
+ * never cached. Runtime config lookups are deduplicated per run (and across
+ * concurrent callers) so a multi-query run never triggers redundant DB reads
+ * when Firecrawl is disabled.
  */
 
-import { getFirecrawlRuntimeConfig } from "@/features/settings/services/integration-settings.service";
+import {
+  getFirecrawlRuntimeConfig,
+  type FirecrawlRuntimeConfig,
+} from "@/features/settings/services/integration-settings.service";
+import { isAbortError } from "./adapters/fetch-memo";
 
 function firecrawlBase(configuredBaseUrl: string | null): string {
   const raw = configuredBaseUrl?.trim().replace(/\/$/, "") || "https://api.firecrawl.dev";
@@ -22,6 +30,7 @@ function firecrawlBase(configuredBaseUrl: string | null): string {
 }
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
+const RUN_CONFIG_TTL_MS = 60 * 1000;
 
 interface CacheEntry<T> {
   expiresAt: number;
@@ -30,10 +39,38 @@ interface CacheEntry<T> {
 
 const searchCache = new Map<string, CacheEntry<FirecrawlHit[]>>();
 const scrapeCache = new Map<string, CacheEntry<string>>();
+const runConfigCache = new Map<string, CacheEntry<Promise<FirecrawlRuntimeConfig>>>();
+let inFlightConfig: Promise<FirecrawlRuntimeConfig> | null = null;
+
+async function resolveRuntimeConfig(runId?: string): Promise<FirecrawlRuntimeConfig> {
+  if (runId) {
+    const existing = runConfigCache.get(runId);
+    if (existing && existing.expiresAt > Date.now()) {
+      return existing.value;
+    }
+    if (runConfigCache.size >= 100) {
+      const oldest = runConfigCache.keys().next().value;
+      if (oldest) runConfigCache.delete(oldest);
+    }
+    const promise = getFirecrawlRuntimeConfig().catch((err) => {
+      runConfigCache.delete(runId);
+      throw err;
+    });
+    runConfigCache.set(runId, { expiresAt: Date.now() + RUN_CONFIG_TTL_MS, value: promise });
+    return promise;
+  }
+
+  if (inFlightConfig) return inFlightConfig;
+  const promise = getFirecrawlRuntimeConfig().finally(() => {
+    if (inFlightConfig === promise) inFlightConfig = null;
+  });
+  inFlightConfig = promise;
+  return promise;
+}
 
 /** True when the Firecrawl path can run at all (Settings row or environment). */
-export async function isFirecrawlConfigured(): Promise<boolean> {
-  return (await getFirecrawlRuntimeConfig()).apiKey !== null;
+export async function isFirecrawlConfigured(runId?: string): Promise<boolean> {
+  return (await resolveRuntimeConfig(runId)).apiKey !== null;
 }
 
 function getCached<T>(cache: Map<string, CacheEntry<T>>, key: string): T | null {
@@ -59,6 +96,8 @@ function setCached<T>(cache: Map<string, CacheEntry<T>>, key: string, value: T):
 export function clearFirecrawlCache(): void {
   searchCache.clear();
   scrapeCache.clear();
+  runConfigCache.clear();
+  inFlightConfig = null;
 }
 
 export interface FirecrawlHit {
@@ -68,17 +107,23 @@ export interface FirecrawlHit {
   markdown?: string;
 }
 
+export type FirecrawlSearchOutcome =
+  | { status: "unconfigured" }
+  | { status: "ok"; hits: FirecrawlHit[] }
+  | { status: "timeout" }
+  | { status: "error"; detail: string };
+
 function asString(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return undefined;
 }
 
-function mapSearchBody(body: unknown): FirecrawlHit[] {
-  if (!body || typeof body !== "object") return [];
+function mapSearchBody(body: unknown): FirecrawlHit[] | null {
+  if (!body || typeof body !== "object") return null;
   const data = (body as { data?: unknown }).data;
   const list = Array.isArray(data) ? data : (body as { results?: unknown }).results;
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list)) return null;
   const hits: FirecrawlHit[] = [];
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
@@ -97,27 +142,36 @@ function mapSearchBody(body: unknown): FirecrawlHit[] {
 }
 
 /**
- * Search the web for postings matching `query`. Paginates up to two pages
- * (`limit` per page, Firecrawl `page` param) and concatenates. Returns null
- * when unconfigured; returns [] on any failure so a dead source costs an
- * empty list, never an error screen.
+ * Search the web for postings matching `query`, returning a structured outcome
+ * so callers can distinguish unconfigured, HTTP/parse error, timeout, and empty
+ * 200-OK results. Non-OK responses and network errors are never cached.
  */
-export async function firecrawlSearch(
+export async function firecrawlSearchWithOutcome(
   query: string,
   limit: number,
-  signal: AbortSignal
-): Promise<FirecrawlHit[] | null> {
-  const config = await getFirecrawlRuntimeConfig();
+  signal: AbortSignal,
+  options?: { runId?: string }
+): Promise<FirecrawlSearchOutcome> {
+  let config: FirecrawlRuntimeConfig;
+  try {
+    config = await resolveRuntimeConfig(options?.runId);
+  } catch {
+    return { status: "error", detail: "config-error" };
+  }
+
   const key = config.apiKey;
-  if (!key) return null;
+  if (!key) return { status: "unconfigured" };
   const term = query.trim();
-  if (!term) return [];
+  if (!term) return { status: "ok", hits: [] };
 
   const cacheKey = `search:${term.toLowerCase()}:${limit}`;
   const cached = getCached(searchCache, cacheKey);
-  if (cached) return cached;
+  if (cached) return { status: "ok", hits: cached };
 
   const out: FirecrawlHit[] = [];
+  let hadFailure = false;
+  let failureDetail: string | undefined;
+
   try {
     for (let page = 1; page <= 2; page += 1) {
       const response = await fetch(`${firecrawlBase(config.baseUrl)}/search`, {
@@ -130,21 +184,60 @@ export async function firecrawlSearch(
         },
         body: JSON.stringify({ query: term, limit, page }),
       });
-      if (!response.ok) break;
+
+      if (!response.ok) {
+        hadFailure = true;
+        failureDetail = `http-${response.status}`;
+        break;
+      }
+
       const body: unknown = await response.json().catch(() => null);
       const hits = mapSearchBody(body);
+      if (hits === null) {
+        hadFailure = true;
+        failureDetail = "invalid-payload";
+        break;
+      }
+
       if (hits.length === 0) break;
       out.push(...hits);
       if (hits.length < limit) break;
       if (out.length >= limit * 2) break;
     }
-  } catch {
-    return [];
+  } catch (err) {
+    if (signal.aborted || isAbortError(err)) {
+      return { status: "timeout" };
+    }
+    return { status: "error", detail: "network-error" };
+  }
+
+  if (hadFailure && out.length === 0) {
+    return { status: "error", detail: failureDetail ?? "search-failed" };
   }
 
   const sliced = out.slice(0, limit * 2);
-  setCached(searchCache, cacheKey, sliced);
-  return sliced;
+  // Never cache a failed or partial-failure search response.
+  if (!hadFailure) {
+    setCached(searchCache, cacheKey, sliced);
+  }
+  return { status: "ok", hits: sliced };
+}
+
+/**
+ * Search the web for postings matching `query`. Paginates up to two pages
+ * (`limit` per page, Firecrawl `page` param) and concatenates. Returns null
+ * when unconfigured; returns [] on any failure so a dead source costs an
+ * empty list, never an error screen.
+ */
+export async function firecrawlSearch(
+  query: string,
+  limit: number,
+  signal: AbortSignal
+): Promise<FirecrawlHit[] | null> {
+  const outcome = await firecrawlSearchWithOutcome(query, limit, signal);
+  if (outcome.status === "unconfigured") return null;
+  if (outcome.status === "ok") return outcome.hits;
+  return [];
 }
 
 /**
@@ -158,7 +251,7 @@ export async function firecrawlScrape(
   signal?: AbortSignal,
   format: "markdown" | "html" = "markdown"
 ): Promise<string | null> {
-  const config = await getFirecrawlRuntimeConfig();
+  const config = await resolveRuntimeConfig();
   const key = config.apiKey;
   if (!key) return null;
 

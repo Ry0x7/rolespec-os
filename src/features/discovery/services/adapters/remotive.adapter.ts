@@ -1,22 +1,21 @@
 import { logger } from "@/shared/lib/logger"
 import { providerLabel } from "../../constants/providers"
-import type { DiscoveryQuery, RawPosting, SourceAdapter } from "../../types"
+import type { DiscoveryQuery, DiscoveryRunContext, RawPosting, SourceAdapter } from "../../types"
+import { isAbortError } from "./fetch-memo"
+import { buildQueryMatcher, matchesQuery } from "./query-match"
 
 /**
  * Remotive source adapter.
  *
  * Remotive publishes a free, key-less JSON endpoint
  * (`GET https://remotive.com/api/remote-jobs?search=…&limit=…`) whose response
- * is `{ "0-legal-notice", "job-count", "total-job-count", jobs: [...] }`. Each
- * job carries `id` (number), `url`, `title`, `company_name`, `category`,
- * `tags`, `job_type` ("full_time"), `publication_date`
- * ("2026-08-27T14:36:09", no zone), `candidate_required_location`, `salary`
- * (free text, often empty) and `description` (HTML). Verified live on
- * 2026-09-01 against the real endpoint.
+ * is `{ "0-legal-notice", "job-count", "total-job-count", jobs: [...] }`.
  *
- * Source etiquette: exactly one request per query, a server-side capped
- * `limit`, no pagination walk, no HTML page scraping, and a User-Agent that
- * says who is calling. Everything it returns is untrusted input.
+ * Note: Remotive is no longer registered in `SOURCE_ADAPTERS` because its
+ * `robots.txt` disallows `/api/*` and its Cloudflare edge cache ignores
+ * `?search=` (returning the same stale jobs for every query). The module stays
+ * intact for backwards compatibility and applies local `matchesQuery` filtering
+ * so any direct caller still receives relevant results.
  */
 
 const log = logger("discovery")
@@ -39,6 +38,9 @@ interface RemotiveJob {
   url?: unknown
   title?: unknown
   company_name?: unknown
+  category?: unknown
+  tags?: unknown
+  job_type?: unknown
   candidate_required_location?: unknown
   salary?: unknown
   description?: unknown
@@ -49,6 +51,11 @@ function asString(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined
   if (typeof value === "number" && Number.isFinite(value)) return String(value)
   return undefined
+}
+
+function asTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((tag): tag is string => typeof tag === "string")
 }
 
 /**
@@ -71,6 +78,7 @@ export function mapRemotiveJob(job: RemotiveJob): RawPosting | null {
     url,
     location: asString(job.candidate_required_location),
     workTypeHint: REMOTIVE_WORK_TYPE_HINT,
+    jobTypeHint: asString(job.job_type),
     salaryText: asString(job.salary),
     description: asString(job.description),
     postedAt: asString(job.publication_date),
@@ -78,16 +86,27 @@ export function mapRemotiveJob(job: RemotiveJob): RawPosting | null {
   }
 }
 
-/** Pulls the `jobs` array out of a response body, or null if it is not there. */
-export function parseRemotiveResponse(body: unknown): RawPosting[] | null {
+/**
+ * Pulls the `jobs` array out of a response body, or null if it is not there.
+ * When `query` is provided, filters locally via role-primary `matchesQuery`.
+ */
+export function parseRemotiveResponse(body: unknown, query?: DiscoveryQuery): RawPosting[] | null {
   if (!body || typeof body !== "object") return null
   const jobs = (body as { jobs?: unknown }).jobs
   if (!Array.isArray(jobs)) return null
 
+  const matcher = query ? buildQueryMatcher(query) : null
   const postings: RawPosting[] = []
   for (const job of jobs) {
     if (!job || typeof job !== "object") continue
-    const mapped = mapRemotiveJob(job as RemotiveJob)
+    const entry = job as RemotiveJob
+    if (
+      matcher &&
+      !matchesQuery(matcher, [asString(entry.title), ...asTags(entry.tags), asString(entry.category)])
+    ) {
+      continue
+    }
+    const mapped = mapRemotiveJob(entry)
     if (mapped) postings.push(mapped)
   }
   return postings
@@ -104,9 +123,12 @@ export const remotiveAdapter: SourceAdapter = {
   id: REMOTIVE_PROVIDER_ID,
   label: providerLabel(REMOTIVE_PROVIDER_ID),
 
-  async search(query, signal) {
+  async search(query: DiscoveryQuery, signal: AbortSignal, context: DiscoveryRunContext) {
     const search = buildSearchTerm(query)
-    if (!search) return []
+    if (!search) {
+      context?.reportStatus?.(REMOTIVE_PROVIDER_ID, "skipped", "empty-query")
+      return []
+    }
 
     const url = new URL(REMOTIVE_ENDPOINT)
     url.searchParams.set("search", search)
@@ -124,21 +146,30 @@ export const remotiveAdapter: SourceAdapter = {
           status: response.status,
           search,
         })
+        context?.reportStatus?.(REMOTIVE_PROVIDER_ID, "error", `http-${response.status}`)
         return []
       }
 
       const body: unknown = await response.json()
-      const postings = parseRemotiveResponse(body)
+      const postings = parseRemotiveResponse(body, query)
       if (postings === null) {
         log.warn("Remotive response shape was not recognised", { search })
+        context?.reportStatus?.(REMOTIVE_PROVIDER_ID, "error", "invalid-payload")
         return []
       }
 
+      context?.reportStatus?.(REMOTIVE_PROVIDER_ID, "ok")
       return postings.slice(0, REMOTIVE_RESULT_LIMIT)
     } catch (err) {
       // Includes the AbortError from the caller's timeout. A dead source costs
       // the user an empty list, never an error screen.
+      const aborted = signal.aborted || isAbortError(err)
       log.warn("Remotive search failed", { err, search })
+      context?.reportStatus?.(
+        REMOTIVE_PROVIDER_ID,
+        aborted ? "timeout" : "error",
+        aborted ? undefined : "network-error"
+      )
       return []
     }
   },
