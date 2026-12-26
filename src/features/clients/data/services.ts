@@ -53,10 +53,11 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
       "calendar",
       "inbox",
       "email management",
-      "scheduling",
+      "calendar scheduling",
+      "appointment scheduling",
       "appointment",
       "travel booking",
-      "research",
+      "web research",
       "data entry",
     ],
     localProspects: ["real estate agencies", "insurance agencies", "law firms"],
@@ -84,11 +85,11 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
       "gpt",
       "llm",
       "claude",
-      "prompt",
+      "prompt engineering",
       "api integration",
       "airtable",
       "gohighlevel",
-      "crm",
+      "crm automation",
     ],
     localProspects: ["marketing agencies", "accounting firms", "dental clinics"],
     remoteFriendly: true,
@@ -150,12 +151,12 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
       "instagram",
       "facebook",
       "tiktok",
-      "linkedin",
+      "linkedin marketing",
+      "linkedin management",
+      "linkedin content",
       "content calendar",
       "community management",
-      "posting",
       "reels",
-      "engagement",
     ],
     localProspects: ["restaurants", "salons", "fitness studios"],
     remoteFriendly: true,
@@ -233,19 +234,35 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
     summary: "Building and fixing websites, landing pages and online stores.",
     queries: ["web developer", "wordpress website", "shopify developer"],
     terms: [
-      "website",
       "web developer",
       "web development",
+      "website design",
+      "website development",
+      "build a website",
+      "landing page",
       "wordpress",
       "shopify",
       "webflow",
       "wix",
-      "landing page",
+      "woocommerce",
+      "ecommerce",
+      "e-commerce",
       "react",
+      "next.js",
+      "nextjs",
+      "typescript",
+      "tailwind",
+      "vue",
+      "frontend",
+      "front-end",
+      "fullstack",
+      "full-stack",
+      "backend",
+      "php",
+      "laravel",
       "html",
       "css",
       "javascript",
-      "woocommerce",
     ],
     localProspects: ["restaurants", "dental clinics", "auto repair shops"],
     remoteFriendly: true,
@@ -255,7 +272,7 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
     label: "Bookkeeping",
     group: "FINANCE",
     summary: "Reconciling accounts, invoicing and monthly books for small businesses.",
-    queries: ["bookkeeper", "bookkeeping", "quickbooks"],
+    queries: ["bookkeeping", "accounting", "quickbooks"],
     terms: [
       "bookkeeping",
       "bookkeeper",
@@ -310,7 +327,8 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
       "math",
       "test prep",
       "curriculum",
-      "course",
+      "online course",
+      "course creator",
     ],
     localProspects: ["learning centers", "language schools", "private schools"],
     remoteFriendly: true,
@@ -327,14 +345,15 @@ export const CLIENT_SERVICES: readonly ClientService[] = [
       "handyman",
       "repair",
       "installation",
-      "moving",
+      "moving help",
       "photographer",
       "photography",
-      "event",
+      "event photography",
+      "event videography",
       "on-site",
       "onsite",
       "in person",
-      "local",
+      "local service",
     ],
     localProspects: ["property management companies", "office buildings", "event venues"],
     remoteFriendly: false,
@@ -348,20 +367,68 @@ export function findClientService(id: string): ClientService | undefined {
 /** Most phrases a custom service is split into for search and scoring. */
 const MAX_CUSTOM_TERMS = 8
 
+/** Two-character technical/domain acronyms that should survive custom tokenization. */
+const SHORT_DOMAIN_ACRONYMS = new Set([
+  "ai",
+  "ui",
+  "ux",
+  "qa",
+  "va",
+  "go",
+  "js",
+  "ts",
+  "pr",
+  "hr",
+  "3d",
+  "bi",
+])
+
+/** Common glue words dropped from custom scoring terms so they don't match every post. */
+const CUSTOM_STOPWORDS = new Set([
+  "for",
+  "and",
+  "the",
+  "with",
+  "from",
+  "into",
+  "that",
+  "this",
+  "are",
+  "our",
+  "your",
+  "you",
+  "can",
+  "who",
+  "all",
+  "not",
+  "but",
+  "has",
+  "have",
+  "per",
+  "via",
+])
+
+/** Broad role nouns kept only when no more specific words exist in the custom phrase. */
+const SECONDARY_ROLE_WORDS = new Set(["manager"])
+
 /**
  * A service the user typed themselves ("Shopify store manager"). The whole
- * phrase is the one query; the phrase and its longer words are the scoring
+ * phrase is the primary query; the phrase and its meaningful tokens (keeping
+ * known 2-char acronyms like UI/UX/AI/QA and dropping stopwords) are the scoring
  * terms, so a custom service still filters out unrelated posts.
  */
 export function customClientService(rawLabel: string): ClientService | null {
   const label = rawLabel.replace(/\s+/g, " ").trim().slice(0, 80)
   if (!label) return null
-  const words = label
+  const tokens = label
     .toLowerCase()
     .split(/[^\p{L}\p{N}+#.]+/u)
     .map((word) => word.replace(/^\.+|\.+$/g, ""))
-    .filter((word) => word.length >= 3)
-  const terms = [...new Set([label.toLowerCase(), ...words])].slice(0, MAX_CUSTOM_TERMS)
+    .filter((word) => (word.length >= 3 || SHORT_DOMAIN_ACRONYMS.has(word)) && !CUSTOM_STOPWORDS.has(word))
+
+  const specific = tokens.filter((word) => !SECONDARY_ROLE_WORDS.has(word))
+  const scoringWords = specific.length > 0 ? specific : tokens
+  const terms = [...new Set([label.toLowerCase(), ...scoringWords])].slice(0, MAX_CUSTOM_TERMS)
   return {
     id: "custom",
     label,

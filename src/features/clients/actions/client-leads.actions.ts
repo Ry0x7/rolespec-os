@@ -27,6 +27,10 @@ export interface FindClientLeadsResult {
   leads: Array<ClientLead & { saved?: SavedLeadRef }>
   /** Relevant leads found; more than `leads.length` when the list was cut. */
   matchedCount: number
+  /** Same as `matchedCount`; explicit alias alongside `displayedCount`. */
+  totalMatched: number
+  /** Number of leads returned after capping (`leads.length`). */
+  displayedCount: number
   unrelatedCount: number
   sources: ClientSourceReport[]
   links: ClientSearchLink[]
@@ -101,6 +105,8 @@ export async function findClientLeads(
       return applicationId ? { ...lead, saved: { applicationId } } : lead
     }),
     matchedCount: result.matchedCount,
+    totalMatched: result.totalMatched,
+    displayedCount: result.displayedCount,
     unrelatedCount: result.unrelatedCount,
     sources: result.sources,
     links,
