@@ -16,9 +16,11 @@ import {
   DEFAULT_CRITERIA,
   QUICK_PRESETS,
   criteriaForPreset,
+  defaultCriteria,
   hasActiveCriteria,
   presetForCriteria,
   type OpportunityFilterCriteria,
+  type OpportunitySortKey,
   type QuickPresetId,
 } from "../filters"
 
@@ -59,6 +61,8 @@ export interface OpportunityFilterPanelProps {
    * postings, so a pay floor typed on one must not silently reshape another.
    */
   storageKey?: string
+  /** Screen-level default sort when resetting or selecting Best overall. */
+  defaultSort?: OpportunitySortKey
   className?: string
 }
 
@@ -103,6 +107,7 @@ const FRESHNESS = [
 ]
 
 const SORTS = [
+  { value: "RELEVANCE", label: "Best match" },
   { value: "BEST_VALUE", label: "Best value" },
   { value: "PAY_DESC", label: "Highest pay" },
   { value: "EASIEST", label: "Easiest to apply" },
@@ -137,15 +142,18 @@ function activeFilterCount(criteria: OpportunityFilterCriteria): number {
   return count
 }
 
-function readStoredCriteria(storageKey: string): OpportunityFilterCriteria | null {
+function readStoredCriteria(
+  storageKey: string,
+  defaultSort: OpportunitySortKey
+): OpportunityFilterCriteria | null {
   try {
     const raw = window.localStorage.getItem(storageKey)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<OpportunityFilterCriteria>
     if (!parsed || typeof parsed !== "object") return null
     // Merge over the defaults so a schema addition cannot produce `undefined`.
-    const merged: OpportunityFilterCriteria = { ...DEFAULT_CRITERIA, ...parsed }
-    return hasActiveCriteria(merged) ? merged : null
+    const merged: OpportunityFilterCriteria = { ...defaultCriteria(defaultSort), ...parsed }
+    return hasActiveCriteria(merged, { defaultSort }) ? merged : null
   } catch {
     return null
   }
@@ -159,21 +167,23 @@ export function OpportunityFilterPanel({
   disabled = false,
   persist = true,
   storageKey = OPPORTUNITY_FILTER_STORAGE_KEY,
+  defaultSort = DEFAULT_CRITERIA.sort,
   className,
 }: OpportunityFilterPanelProps) {
   const [open, setOpen] = useState(false)
   const advancedId = useId()
+  const defaults = defaultCriteria(defaultSort)
   // The pay floor is an extra constraint on any preset, not a fifth preset, so
   // it does not turn the highlighted chip into "Custom".
-  const preset = presetForCriteria({ ...criteria, minPay: null, currency: null })
+  const preset = presetForCriteria({ ...criteria, minPay: null, currency: null }, { defaultSort })
   const activeCount = activeFilterCount(criteria)
   const restoredRef = useRef(false)
 
   useEffect(() => {
     if (!persist || restoredRef.current) return
     restoredRef.current = true
-    if (JSON.stringify(criteria) !== JSON.stringify(DEFAULT_CRITERIA)) return
-    const stored = readStoredCriteria(storageKey)
+    if (JSON.stringify(criteria) !== JSON.stringify(defaults)) return
+    const stored = readStoredCriteria(storageKey, defaultSort)
     if (stored) onChange(stored)
     // Restore runs once per mount, by design.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,7 +192,7 @@ export function OpportunityFilterPanel({
   useEffect(() => {
     if (!persist) return
     try {
-      if (hasActiveCriteria(criteria)) {
+      if (hasActiveCriteria(criteria, { defaultSort })) {
         window.localStorage.setItem(storageKey, JSON.stringify(criteria))
       } else {
         window.localStorage.removeItem(storageKey)
@@ -190,12 +200,16 @@ export function OpportunityFilterPanel({
     } catch {
       // Private mode or a full quota: filtering still works, it just forgets.
     }
-  }, [criteria, persist, storageKey])
+  }, [criteria, defaultSort, persist, storageKey])
 
   const update = (patch: Partial<OpportunityFilterCriteria>) => onChange({ ...criteria, ...patch })
 
   const applyPreset = (id: Exclude<QuickPresetId, "CUSTOM">) => {
-    onChange({ ...criteriaForPreset(id), minPay: criteria.minPay, currency: criteria.currency })
+    onChange({
+      ...criteriaForPreset(id, { defaultSort }),
+      minPay: criteria.minPay,
+      currency: criteria.currency,
+    })
   }
 
   return (
@@ -476,7 +490,7 @@ export function OpportunityFilterPanel({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={disabled || !hasActiveCriteria(criteria)}
+                disabled={disabled || !hasActiveCriteria(criteria, { defaultSort })}
                 onClick={onReset}
               >
                 <X aria-hidden="true" className="h-3.5 w-3.5" />

@@ -5,6 +5,7 @@ import {
   DEFAULT_CRITERIA,
   QUICK_PRESETS,
   criteriaForPreset,
+  defaultCriteria,
   evaluateCriteria,
   groupOpportunities,
   hasActiveCriteria,
@@ -265,6 +266,21 @@ describe("sorting", () => {
       "unscored",
     ])
   })
+
+  it("preserves the caller's server-ranked order untouched under RELEVANCE", () => {
+    const first = item({ id: "strong-fit-low-value", value: { ...item().value!, score: 40 } })
+    const second = item({ id: "decent-fit-unscored", value: null })
+    const third = item({ id: "weak-fit-high-value", value: { ...item().value!, score: 95 } })
+    const input = [first, second, third]
+
+    const sorted = sortOpportunities(input, "RELEVANCE")
+    expect(sorted).not.toBe(input)
+    expect(sorted.map((entry) => entry.id)).toEqual([
+      "strong-fit-low-value",
+      "decent-fit-unscored",
+      "weak-fit-high-value",
+    ])
+  })
 })
 
 describe("URL state", () => {
@@ -319,5 +335,38 @@ describe("URL state", () => {
     const reset = writeFilterParams(writeFilterParams(new URLSearchParams(), state), DEFAULT_CRITERIA)
     expect(parseFilterParams(reset)).toEqual(DEFAULT_CRITERIA)
     expect(reset.toString()).toBe("")
+  })
+
+  it("round-trips URL params with a custom defaultSort such as RELEVANCE", () => {
+    const opts = { defaultSort: "RELEVANCE" as const }
+    const discoveryDefault = defaultCriteria("RELEVANCE")
+
+    // Empty URL defaults to RELEVANCE and reads as inactive Best overall.
+    expect(parseFilterParams(new URLSearchParams(), opts)).toEqual(discoveryDefault)
+    expect(hasActiveCriteria(discoveryDefault, opts)).toBe(false)
+    expect(presetForCriteria(discoveryDefault, opts)).toBe("BEST_OVERALL")
+    expect(criteriaForPreset("BEST_OVERALL", opts)).toEqual(discoveryDefault)
+    expect(writeFilterParams(new URLSearchParams(), discoveryDefault, opts).toString()).toBe("")
+
+    // Explicitly switching to BEST_VALUE writes vsort=BEST_VALUE and round-trips.
+    const bestValue = { ...discoveryDefault, sort: "BEST_VALUE" as const }
+    const bestValueParams = writeFilterParams(new URLSearchParams(), bestValue, opts)
+    expect(bestValueParams.get("vsort")).toBe("BEST_VALUE")
+    expect(hasActiveCriteria(bestValue, opts)).toBe(true)
+    expect(parseFilterParams(bestValueParams, opts)).toEqual(bestValue)
+
+    // Presets and reset work cleanly under the custom defaultSort.
+    const highPay = criteriaForPreset("HIGH_PAY", opts)
+    const highPayParams = writeFilterParams(new URLSearchParams(), highPay, opts)
+    expect(parseFilterParams(highPayParams, opts)).toEqual(highPay)
+
+    const cleared = writeFilterParams(highPayParams, discoveryDefault, opts)
+    expect(cleared.toString()).toBe("")
+
+    // Default BEST_VALUE screens can still explicitly select RELEVANCE and round-trip.
+    const explicitRelevance = criteria({ sort: "RELEVANCE" })
+    const relevanceParams = writeFilterParams(new URLSearchParams(), explicitRelevance)
+    expect(relevanceParams.get("vsort")).toBe("RELEVANCE")
+    expect(parseFilterParams(relevanceParams)).toEqual(explicitRelevance)
   })
 })

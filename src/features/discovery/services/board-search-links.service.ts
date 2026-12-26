@@ -1,5 +1,7 @@
 import type { ExperienceLevel, WorkType } from "@/generated/prisma/enums"
 
+import { resolveProfileCountry } from "./market-fit.service"
+
 /**
  * One Career Profile target role → ready-to-open search URLs on the job boards
  * the user already uses. Nothing is fetched: the user clicks a link and runs the
@@ -70,25 +72,211 @@ const INDEED_EXPERIENCE: Record<ExperienceLevel, string> = {
   EXECUTIVE: "senior_level",
 }
 
-/** Country display name (lower-cased) → Indeed country front-end. */
-const INDEED_HOSTS: Record<string, { host: string; code: string }> = {
-  philippines: { host: "ph.indeed.com", code: "PH" },
-  singapore: { host: "sg.indeed.com", code: "SG" },
-  malaysia: { host: "malaysia.indeed.com", code: "MY" },
-  indonesia: { host: "id.indeed.com", code: "ID" },
-  australia: { host: "au.indeed.com", code: "AU" },
-  "united kingdom": { host: "uk.indeed.com", code: "UK" },
-  canada: { host: "ca.indeed.com", code: "CA" },
-  india: { host: "in.indeed.com", code: "IN" },
-  germany: { host: "de.indeed.com", code: "DE" },
+/** Country codes with localized board front-ends. */
+export type BoardCountryCode = "PH" | "SG" | "MY" | "ID" | "AU" | "UK" | "CA" | "IN" | "DE"
+
+/** Country code → Indeed country front-end. */
+const INDEED_HOSTS: Record<BoardCountryCode, { host: string; code: BoardCountryCode }> = {
+  PH: { host: "ph.indeed.com", code: "PH" },
+  SG: { host: "sg.indeed.com", code: "SG" },
+  MY: { host: "malaysia.indeed.com", code: "MY" },
+  ID: { host: "id.indeed.com", code: "ID" },
+  AU: { host: "au.indeed.com", code: "AU" },
+  UK: { host: "uk.indeed.com", code: "UK" },
+  CA: { host: "ca.indeed.com", code: "CA" },
+  IN: { host: "in.indeed.com", code: "IN" },
+  DE: { host: "de.indeed.com", code: "DE" },
 }
 
-/** Country display name (lower-cased) → JobStreet site. JobStreet only runs these. */
-const JOBSTREET_HOSTS: Record<string, { host: string; code: string }> = {
-  philippines: { host: "ph.jobstreet.com", code: "PH" },
-  singapore: { host: "sg.jobstreet.com", code: "SG" },
-  malaysia: { host: "my.jobstreet.com", code: "MY" },
-  indonesia: { host: "id.jobstreet.com", code: "ID" },
+/** Country code → JobStreet site. JobStreet only runs these. */
+const JOBSTREET_HOSTS: Partial<Record<BoardCountryCode, { host: string; code: BoardCountryCode }>> = {
+  PH: { host: "ph.jobstreet.com", code: "PH" },
+  SG: { host: "sg.jobstreet.com", code: "SG" },
+  MY: { host: "my.jobstreet.com", code: "MY" },
+  ID: { host: "id.jobstreet.com", code: "ID" },
+}
+
+/**
+ * Explicit country names and unambiguous country codes, checked before city
+ * names so strings like "London, UK" or "Austin, TX, USA" never collide with
+ * another country's city. `null` marks an explicit US location, which routes to
+ * the US `www.indeed.com` front-end with no JobStreet link.
+ */
+const COUNTRY_MARKERS: ReadonlyArray<{ code: BoardCountryCode | null; markers: readonly string[] }> = [
+  { code: "PH", markers: ["philippines", "philippine", "pilipinas", "ph", "phl"] },
+  { code: "SG", markers: ["singapore", "sg"] },
+  { code: "MY", markers: ["malaysia", "mys"] },
+  { code: "ID", markers: ["indonesia", "idn"] },
+  { code: "AU", markers: ["australia", "au", "aus"] },
+  {
+    code: "UK",
+    markers: [
+      "united kingdom",
+      "uk",
+      "great britain",
+      "england",
+      "scotland",
+      "wales",
+      "northern ireland",
+    ],
+  },
+  { code: "CA", markers: ["canada"] },
+  { code: "IN", markers: ["india"] },
+  { code: "DE", markers: ["germany", "deutschland", "deu"] },
+  { code: null, markers: ["united states", "united states of america", "usa", "u s a", "us"] },
+]
+
+/**
+ * Major cities and regions for supported non-PH countries (PH cities/regions
+ * come straight from `resolveProfileCountry` in `market-fit.service.ts`).
+ * Provinces and non-ambiguous cities sit ahead of cities shared across borders
+ * (e.g. "London, Ontario" resolves to CA before "London" resolves to UK).
+ */
+const CITY_MARKERS: ReadonlyArray<{ code: BoardCountryCode; markers: readonly string[] }> = [
+  {
+    code: "MY",
+    markers: [
+      "kuala lumpur",
+      "penang",
+      "selangor",
+      "johor",
+      "petaling jaya",
+      "subang jaya",
+      "cyberjaya",
+      "kuching",
+      "kota kinabalu",
+    ],
+  },
+  {
+    code: "ID",
+    markers: ["jakarta", "bandung", "surabaya", "bali", "yogyakarta", "medan", "semarang"],
+  },
+  {
+    code: "AU",
+    markers: [
+      "sydney",
+      "melbourne",
+      "brisbane",
+      "perth",
+      "adelaide",
+      "canberra",
+      "nsw",
+      "victoria",
+      "queensland",
+    ],
+  },
+  {
+    code: "CA",
+    markers: [
+      "ontario",
+      "british columbia",
+      "quebec",
+      "alberta",
+      "toronto",
+      "vancouver",
+      "montreal",
+      "ottawa",
+      "calgary",
+      "edmonton",
+      "waterloo",
+    ],
+  },
+  {
+    code: "UK",
+    markers: ["london", "manchester", "edinburgh", "glasgow", "bristol", "leeds", "liverpool", "belfast"],
+  },
+  {
+    code: "IN",
+    markers: [
+      "bengaluru",
+      "bangalore",
+      "mumbai",
+      "hyderabad",
+      "chennai",
+      "pune",
+      "new delhi",
+      "delhi",
+      "kolkata",
+      "noida",
+      "gurgaon",
+      "gurugram",
+      "ahmedabad",
+    ],
+  },
+  {
+    code: "DE",
+    markers: [
+      "berlin",
+      "munich",
+      "munchen",
+      "muenchen",
+      "hamburg",
+      "frankfurt",
+      "cologne",
+      "koln",
+      "koeln",
+      "stuttgart",
+      "dusseldorf",
+      "duesseldorf",
+      "leipzig",
+      "dresden",
+    ],
+  },
+]
+
+function normalizeLocationTokens(value: string): string {
+  const collapsed = value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return ` ${collapsed} `
+}
+
+function mentionsToken(haystack: string, phrase: string): boolean {
+  return haystack.includes(` ${phrase} `)
+}
+
+/**
+ * Resolves a free-text profile location ("Manila, Philippines", "Cebu City",
+ * "London, UK") to the localized board country code it belongs to, or null when
+ * it should stay on the global/US front-end.
+ */
+export function resolveBoardCountry(location: string | null | undefined): BoardCountryCode | null {
+  const trimmed = location?.trim() ?? ""
+  if (!trimmed) return null
+
+  const haystack = normalizeLocationTokens(trimmed)
+  for (const entry of COUNTRY_MARKERS) {
+    if (entry.markers.some((marker) => mentionsToken(haystack, marker))) {
+      return entry.code
+    }
+  }
+
+  // Reuse the PH city/region/initialism table from `market-fit.service.ts` so
+  // both services recognise the same Philippine locations without drifting.
+  const profileCountry = resolveProfileCountry([trimmed])
+  if (profileCountry && profileCountry in INDEED_HOSTS) {
+    return profileCountry as BoardCountryCode
+  }
+
+  for (const entry of CITY_MARKERS) {
+    if (entry.markers.some((marker) => mentionsToken(haystack, marker))) {
+      return entry.code
+    }
+  }
+
+  return null
+}
+
+/** Localized Indeed front-end for a free-text location, or null for `www.indeed.com`. */
+export function resolveIndeedFront(
+  location: string | null | undefined
+): { host: string; code: BoardCountryCode } | null {
+  const code = resolveBoardCountry(location)
+  return code ? INDEED_HOSTS[code] : null
 }
 
 function isRemoteAnywhere(location: string): boolean {
@@ -151,7 +339,7 @@ export function buildBoardSearchLinks(input: BoardSearchInput): BoardSearchLink[
   const hasRemoteAnywhere = input.locations.some(isRemoteAnywhere)
   const remoteWorkModeOnly = input.workModes.length === 1 && input.workModes[0] === "REMOTE"
   const remoteOnly = primaryLocation === null && (hasRemoteAnywhere || remoteWorkModeOnly)
-  const countryKey = primaryLocation?.toLowerCase() ?? null
+  const countryCode = primaryLocation ? resolveBoardCountry(primaryLocation) : null
 
   const links: BoardSearchLink[] = []
   const boolQuery = booleanQuery(role, input.keywords)
@@ -177,7 +365,7 @@ export function buildBoardSearchLinks(input: BoardSearchInput): BoardSearchLink[
 
   // Indeed
   {
-    const front = countryKey ? INDEED_HOSTS[countryKey] : undefined
+    const front = countryCode ? INDEED_HOSTS[countryCode] : undefined
     const url = new URL(`https://${front?.host ?? "www.indeed.com"}/jobs`)
     url.searchParams.set("q", boolQuery)
     let location: string | null = null
@@ -196,7 +384,7 @@ export function buildBoardSearchLinks(input: BoardSearchInput): BoardSearchLink[
 
   // JobStreet — plain role title: its search handles plain keywords best.
   // No remote filter param: `workarrangement` could not be verified live.
-  const jobStreet = countryKey ? JOBSTREET_HOSTS[countryKey] : undefined
+  const jobStreet = countryCode ? JOBSTREET_HOSTS[countryCode] : undefined
   if (jobStreet) {
     const url = new URL(`https://${jobStreet.host}/jobs`)
     url.searchParams.set("keywords", role)

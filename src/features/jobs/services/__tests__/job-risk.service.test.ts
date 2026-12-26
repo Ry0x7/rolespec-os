@@ -245,10 +245,37 @@ describe("assessJobRiskHeuristics — unrelated apply link", () => {
     ["linkedin", "https://www.linkedin.com/jobs/view/123456"],
     ["indeed", "https://www.indeed.com/viewjob?jk=abc"],
     ["smartrecruiters", "https://jobs.smartrecruiters.com/OtherCorp/123"],
+    ["freshteam", "https://othercorp.freshteam.com/jobs/abc123/frontend-engineer"],
+    ["remotive", "https://remotive.com/remote-jobs/software-dev/senior-frontend-123"],
+    ["arbeitnow", "https://www.arbeitnow.com/jobs/companies/othercorp/senior-frontend-123"],
+    ["arbeitnow.nl", "https://www.arbeitnow.nl/jobs/companies/othercorp/senior-frontend-123"],
+    ["arbeitnow.co.uk", "https://www.arbeitnow.co.uk/jobs/companies/othercorp/senior-frontend-123"],
+    ["arbeitnow.fr", "https://www.arbeitnow.fr/jobs/companies/othercorp/senior-frontend-123"],
+    ["arbeitnow.ch", "https://www.arbeitnow.ch/jobs/companies/othercorp/senior-frontend-123"],
+    ["kalibrr", "https://www.kalibrr.com/c/othercorp/jobs/123/frontend-engineer"],
+    ["onlinejobs.ph", "https://www.onlinejobs.ph/jobseekers/job/123456"],
+    ["freelancer", "https://www.freelancer.com/projects/web-development/build-landing-page"],
+    ["himalayas", "https://himalayas.app/companies/othercorp/jobs/frontend-engineer"],
+    ["jobicy", "https://jobicy.com/jobs/12345-frontend-engineer"],
+    ["weworkremotely", "https://weworkremotely.com/remote-jobs/othercorp-frontend-engineer"],
+    ["remoteok", "https://remoteok.com/remote-jobs/remote-frontend-engineer-123"],
   ])("does not flag a %s link", (_label, jobLink) => {
     expect(
       assessJobRiskHeuristics({ ...base, companyName: "Northwind", jobLink })
     ).toBeNull()
+  })
+
+  it("still flags genuine scam signals on a known job board without adding an unrelated-host reason", () => {
+    const result = assessJobRiskHeuristics({
+      ...base,
+      companyName: "Northwind",
+      jobLink: "https://www.freelancer.com/projects/data-entry/urgent-role",
+      jobDescription: `${CLEAN_DESCRIPTION} Applicants must pay a registration fee of $50.`,
+    })
+
+    expect(result?.level).toBe("HIGH")
+    expect(result?.reasons).toContain("The posting mentions an upfront fee")
+    expect(result?.reasons).not.toContain(UNRELATED_REASON)
   })
 
   it("does not flag the company's own careers host", () => {
