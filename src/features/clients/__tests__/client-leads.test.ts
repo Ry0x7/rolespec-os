@@ -531,10 +531,10 @@ describe("searchClientLeads", () => {
   })
 
   it("queries all 5 remote sources with contractor context, excludes ONSITE leads in REMOTE mode, and reports honest errors/ms", async () => {
-    const seenUrls: string[] = []
+    const seenUrls: URL[] = []
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = new URL(String(input))
-      seenUrls.push(url.toString())
+      seenUrls.push(url)
 
       if (url.hostname === "www.freelancer.com") {
         return new Response(
@@ -654,11 +654,15 @@ describe("searchClientLeads", () => {
     })
 
     // Himalayas received employment_type=Contractor
-    expect(seenUrls.some((u) => u.includes("himalayas.app") && u.includes("employment_type=Contractor"))).toBe(true)
+    expect(
+      seenUrls.some((u) => u.hostname === "himalayas.app" && u.searchParams.get("employment_type") === "Contractor")
+    ).toBe(true)
     // Jobicy received geo=philippines because location resolved to PH
-    expect(seenUrls.some((u) => u.includes("jobicy.com") && u.includes("geo=philippines"))).toBe(true)
+    expect(
+      seenUrls.some((u) => u.hostname === "jobicy.com" && u.searchParams.get("geo") === "philippines")
+    ).toBe(true)
     // OnlineJobs.ph was only fetched once across the 3 queries thanks to shared runId
-    expect(seenUrls.filter((u) => u.includes("onlinejobs.ph"))).toHaveLength(1)
+    expect(seenUrls.filter((u) => u.hostname === "www.onlinejobs.ph")).toHaveLength(1)
 
     // Remote leads from Freelancer, Himalayas, Jobicy (part-time only), and WWR all survived;
     // ONSITE Freelancer lead in Dubai and unrelated PCB layout were excluded.
@@ -694,10 +698,10 @@ describe("searchClientLeads", () => {
   })
 
   it("queries Freelancer with local_jobs_only=true and Kalibrr for ONSITE, keeping strictly ONSITE/HYBRID leads", async () => {
-    const seenUrls: string[] = []
+    const seenUrls: URL[] = []
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = new URL(String(input))
-      seenUrls.push(url.toString())
+      seenUrls.push(url)
 
       if (url.hostname === "www.freelancer.com") {
         return new Response(
@@ -771,10 +775,10 @@ describe("searchClientLeads", () => {
       now: NOW,
     })
 
-    const flUrls = seenUrls.filter((u) => u.includes("freelancer.com"))
+    const flUrls = seenUrls.filter((u) => u.hostname === "www.freelancer.com")
     expect(flUrls.length).toBeGreaterThan(0)
-    expect(flUrls.every((u) => u.includes("local_jobs_only=true"))).toBe(true)
-    expect(seenUrls.some((u) => u.includes("kalibrr.com"))).toBe(true)
+    expect(flUrls.every((u) => u.searchParams.get("local_jobs_only") === "true")).toBe(true)
+    expect(seenUrls.some((u) => u.hostname === "www.kalibrr.com")).toBe(true)
 
     const titles = result.leads.map((lead) => lead.title)
     expect(titles).toContain("Office cleaning crew needed")
