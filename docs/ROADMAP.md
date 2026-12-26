@@ -1,13 +1,14 @@
 # Roadmap and known gaps
 
-Updated: 2026-11-27. This lists remaining work. It doesn't claim every flow has been verified.
+Updated: 2026-12-27. This lists remaining work. It doesn't claim every flow has been verified.
 
 ## Available today
 
-Dashboard, resumes and PDF export, ATS analysis, application tracking, job discovery and ranking, Find clients, assisted and Full AI preparation runs with review checkpoints, follow-up reminders, the browser extension, Docker or Node self-hosting and a Windows x64 installer with in-app updates. v2.3.0 is current.
+Dashboard, resumes and PDF export, ATS analysis, application tracking, job discovery and ranking, Find clients, assisted and Full AI preparation runs with review checkpoints, follow-up reminders, the browser extension, Docker or Node self-hosting and a Windows x64 installer with in-app updates. v2.4.0 is current.
 
 ## Already checked
 
+- 2026-12-26: live job discovery and Find clients ran end-to-end against public boards, ATS boards, freelance marketplaces, PostgreSQL and the running Next.js app (see [VERIFICATION.md](VERIFICATION.md)).
 - 2026-11-12: a real provider-backed workflow ran from profile to follow-up, stopping at a staged, unsubmitted application.
 - 2026-11-12: a live Lever form was scanned (24 fields, 6 safe fills, 18 for review). Nothing was written.
 - Later frontend checks are in [FRONTEND_QA.md](FRONTEND_QA.md); commands and logs are in [VERIFICATION.md](VERIFICATION.md).
@@ -19,7 +20,7 @@ Dashboard, resumes and PDF export, ATS analysis, application tracking, job disco
 3. **Frontend coverage:** fresh onboarding, the desktop WebView, other browsers, screen readers and intake from your own sources.
 4. **Load and soak tests** on the target deployment, including cancellation, timeouts and restart recovery.
 5. **Failure paths:** cancelling during a real provider call, recovery under load and more provider combinations.
-6. **Source coverage:** record which job and client sources work, and check Philippine coverage before adding adapters.
+6. **Source coverage:** live job and client source coverage (including PH boards) was audited and verified on 2026-12-26; keep periodic checks before adding further adapters.
 7. **Full AI live run** with a real provider, including a question that must stop the run.
 8. **Extension regression:** capture, site grants and badges, without breaking logins or password managers.
 9. **Signing:** Authenticode signing and reputation are needed to remove SmartScreen warnings.

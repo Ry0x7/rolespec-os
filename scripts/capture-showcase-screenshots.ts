@@ -73,6 +73,19 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "discover",
+    route: "/jobs/discover",
+    height: 1080,
+    async prepare(page) {
+      const searchBtn = page.getByRole("button", { name: /Search profile roles/i })
+      if (await searchBtn.count()) {
+        await searchBtn.first().click()
+        await page.locator('[aria-label="Filter by source"]').waitFor({ timeout: 30_000 })
+        await page.waitForTimeout(500)
+      }
+    },
+  },
+  {
     name: "clients",
     route: "/clients",
     height: 1080,
