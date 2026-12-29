@@ -1,9 +1,6 @@
 version: 2
 
-# Four ecosystems, four independent lockfiles. Grouping keeps the dashboard
-# readable: patch/minor bumps arrive as one PR per ecosystem per week, and major
-# bumps still arrive one at a time so each can be reviewed on its own. Security
-# updates are grouped separately because they should be merged quickly.
+# Keep schema migrations separate from routine package updates.
 updates:
   - package-ecosystem: npm
     directory: /
@@ -25,6 +22,10 @@ updates:
       npm-patch-minor:
         applies-to: version-updates
         update-types: ["patch", "minor"]
+      prisma-major:
+        applies-to: version-updates
+        patterns: ["prisma", "@prisma/*"]
+        update-types: ["major"]
       npm-major:
         applies-to: version-updates
         update-types: ["major"]
