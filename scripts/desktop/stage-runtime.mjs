@@ -189,6 +189,10 @@ for (const entry of RUNTIME_ENTRIES) {
   }
 }
 
+// PDF export reads these at runtime. Keep the rest of src out of the installer.
+const pdfFonts = "src/generated/pdf-fonts"
+cpSync(path.join(root, pdfFonts), path.join(appOut, pdfFonts), { recursive: true })
+
 // Turbopack keeps shared server chunks and external-package aliases outside
 // the standalone tree. Shipping only `.next/standalone` produced a server that
 // failed on first launch with ChunkLoadError, then "Cannot find module

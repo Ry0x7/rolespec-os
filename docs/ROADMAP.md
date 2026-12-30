@@ -27,6 +27,8 @@ Dashboard, resumes and PDF export, ATS analysis, application tracking, job disco
 
 ## Open decisions
 
+- Review Prisma 8 separately. Keep the CLI, client and PostgreSQL adapter on 7 until generation and migrations work across Node, Docker and desktop.
+
 - Answer memory can only be managed from the extension.
 - Nothing is submitted or emailed automatically, by design.
 - No multi-user accounts or hosted billing.

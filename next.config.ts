@@ -103,7 +103,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pdf-parse", "pdfjs-dist", "ai-sdk-provider-claude-code"],
   // The PDF export embeds Inter from @fontsource at runtime via a filesystem
   // path (src/features/export/templates/pdf/setup.ts), which file tracing
-  // cannot see — force the .woff files into every server bundle that may
+  // cannot see — force the .ttf files into every server bundle that may
   // render an export.
   // pdfjs-dist (via pdf-parse) pulls two things in ways tracing cannot see:
   // @napi-rs/canvas behind a try/catch require (missing it throws "DOMMatrix is
@@ -119,7 +119,7 @@ const nextConfig: NextConfig = {
   // /api/resume/parse and /api/linkedin/{rating,assist} for canvas/pdf-worker.
   outputFileTracingIncludes: {
     "/**/*": [
-      "node_modules/@fontsource/inter/files/inter-latin-*.woff",
+      "src/generated/pdf-fonts/*.ttf",
       "node_modules/@napi-rs/**",
       "node_modules/pdf-parse/node_modules/@napi-rs/**",
       "node_modules/pdfjs-dist/node_modules/@napi-rs/**",

@@ -4,6 +4,8 @@ RoleSpec is a single-owner job-search workspace. The web app, Windows desktop sh
 
 ## Code and runtime
 
+Install converts three Inter 6 faces from WOFF2 to TrueType once. Next.js includes them in standalone builds so PDF exports work offline.
+
 | Path | Holds |
 | --- | --- |
 | `src/app` | Routes and thin API handlers |
