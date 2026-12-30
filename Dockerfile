@@ -20,6 +20,7 @@ COPY package.json package-lock.json ./
 # Generation needs no DATABASE_URL.
 COPY prisma.config.ts ./
 COPY prisma ./prisma
+COPY scripts/prepare-pdf-fonts.mjs ./scripts/
 RUN npm ci
 
 # ─────────────────────────────────────────────
@@ -34,6 +35,7 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/src/generated/pdf-fonts ./src/generated/pdf-fonts
 COPY . .
 
 # Selects `output: "standalone"` in next.config.ts. Vercel never consumes
@@ -68,7 +70,7 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
 # WORKDIR is the standalone root on purpose: the PDF export resolves the Inter
-# webfonts through `path.join(process.cwd(), "node_modules", "@fontsource", ...)`
+# fonts under src/generated/pdf-fonts
 # (src/features/export/templates/pdf/setup.ts), and output tracing places them
 # under the standalone root. Running from anywhere else throws at export time.
 WORKDIR /app

@@ -62,7 +62,7 @@ docker compose up -d --build         # http://localhost:3000
 ### Node.js 22+ and PostgreSQL
 
 ```bash
-npm install
+npm install                         # generates Prisma Client and PDF fonts
 cp .env.example .env                 # set DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY
 npx prisma migrate deploy
 npm run dev -- --hostname 127.0.0.1  # http://localhost:3100

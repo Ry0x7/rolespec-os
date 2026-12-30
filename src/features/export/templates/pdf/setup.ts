@@ -22,12 +22,12 @@ Font.registerHyphenationCallback((word) => [word])
  * could predict two pages for a resume the PDF fit on one. Embedding the same
  * face on both sides makes line wrapping — and therefore page counts — agree.
  *
- * The .woff paths are built from `process.cwd()` instead of `require.resolve`:
+ * The .ttf paths are built from `process.cwd()` instead of `require.resolve`:
  * Turbopack statically follows a resolve call and cannot bundle (or
  * externalize) a binary module, while a plain filesystem path is opaque to it.
  * `process.cwd()` is the project root under the Next.js server, `next start`
  * and `npx tsx scripts/render-pdf-preview.ts` alike. Serverless deploys don't
- * trace unreferenced files, so next.config.ts force-includes these .woffs via
+ * trace unreferenced files, so next.config.ts force-includes these .ttfs via
  * `outputFileTracingIncludes`.
  *
  * Only the latin subset is embedded (same practical coverage as the WinAnsi
@@ -35,13 +35,13 @@ Font.registerHyphenationCallback((word) => [word])
  * registered styles mirror exactly what they use: 400, 400-italic and 700.
  */
 const fontFile = (name: string) =>
-  path.join(process.cwd(), "node_modules", "@fontsource", "inter", "files", name)
+  path.join(process.cwd(), "src", "generated", "pdf-fonts", name)
 
 Font.register({
   family: "Inter",
   fonts: [
-    { src: fontFile("inter-latin-400-normal.woff") },
-    { src: fontFile("inter-latin-400-italic.woff"), fontStyle: "italic" },
+    { src: fontFile("inter-latin-400-normal.ttf") },
+    { src: fontFile("inter-latin-400-italic.ttf"), fontStyle: "italic" },
   ],
 })
 
@@ -49,5 +49,5 @@ Font.register({
 // `boldFontFamily` (the Helvetica/Helvetica-Bold pattern), not `fontWeight`.
 Font.register({
   family: "Inter-Bold",
-  src: fontFile("inter-latin-700-normal.woff"),
+  src: fontFile("inter-latin-700-normal.ttf"),
 })
